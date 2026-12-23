@@ -217,6 +217,22 @@ async function loadDevices() {
   }
 }
 
+async function deletePairedDevice(device) {
+  if (!state.parentToken) {
+    openPinModal();
+    return;
+  }
+  try {
+    await apiFetch(`/api/devices?deviceId=${encodeURIComponent(device.deviceId)}`, {
+      method: "DELETE",
+    });
+    showBanner(`Removed "${device.deviceName}" (${device.deviceId.slice(0, 6)}).`);
+    await loadDevices();
+  } catch (err) {
+    showBanner(err.message, true);
+  }
+}
+
 async function sendRemoteCommand(deviceId, payload) {
   if (!state.parentToken) {
     openPinModal();
@@ -396,13 +412,24 @@ function renderDevices() {
 
     const name = document.createElement("div");
     name.className = "device-name";
-    name.textContent = dev.deviceName;
+    name.textContent = `${dev.deviceName}`;
+
+    const rightControls = document.createElement("div");
+    rightControls.className = "row-actions";
 
     const status = document.createElement("span");
     status.className = `pill ${dev.online ? "pill-online" : "pill-offline"}`;
     status.textContent = dev.online ? "Online" : "Offline";
 
-    top.append(name, status);
+    const delDevBtn = document.createElement("button");
+    delDevBtn.type = "button";
+    delDevBtn.className = "btn btn-danger btn-sm";
+    delDevBtn.textContent = "Delete";
+    delDevBtn.title = `Remove device ${dev.deviceId}`;
+    delDevBtn.addEventListener("click", () => deletePairedDevice(dev));
+
+    rightControls.append(status, delDevBtn);
+    top.append(name, rightControls);
     card.appendChild(top);
 
     const box = document.createElement("div");

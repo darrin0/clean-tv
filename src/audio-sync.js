@@ -15,7 +15,7 @@
 import { parseSubtitleBlocks } from "./filters.js";
 import { autoFetchSubtitleText } from "./subtitles.js";
 
-const MAX_SYNC_AUDIO_BYTES = 1600000;
+const MAX_SYNC_AUDIO_BYTES = 2200000;
 
 // In-isolate cache of parsed subtitle blocks so continuous re-syncs don't re-hit SubDL every time
 const subtitleBlockCache = new Map(); // cacheKey -> { expiresAt, releaseName, provider, blocks }
@@ -203,7 +203,7 @@ export async function handleAudioSyncRequest(request, env, helpers) {
     return jsonResponse({ ok: false, error: "Missing audio clip" }, 400, request);
   }
 
-  const clipDurationMs = Math.min(20000, Math.max(2000, Math.round(Number(body?.clipDurationMs) || 9000)));
+  const clipDurationMs = Math.min(24000, Math.max(2000, Math.round(Number(body?.clipDurationMs) || 14000)));
   const recordedEndEpochMs = Number(body?.recordedEndEpochMs) || Date.now();
   const deviceId = String(body?.deviceId || "").trim().slice(0, 64);
   const hintPositionMs = Math.max(0, Math.round(Number(body?.hintPositionMs) || 0));
@@ -283,9 +283,24 @@ export async function handleAudioSyncRequest(request, env, helpers) {
     }, 200, request);
   }
 
-  // Compensate for processing/network time elapsed since the audio clip finished recording
-  const processingDelayMs = Math.max(0, Math.min(15000, Date.now() - recordedEndEpochMs));
-  const livePositionMs = Math.max(0, Math.round(match.matchedEndMs + processingDelayMs));
+  // Measure how many ms of silence/music happened AFTER the last spoken word in this clip
+  let lastSpeechEndMs = clipDurationMs;
+  if (Array.isArray(aiRes?.segments) && aiRes.segments.length > 0) {
+    const segEnd = Number(aiRes.segments[aiRes.segments.length - 1]?.end);
+    if (Number.isFinite(segEnd) && segEnd > 0) {
+      lastSpeechEndMs = Math.min(clipDurationMs, Math.max(1000, Math.round(segEnd * 1000)));
+    }
+  } else if (Array.isArray(aiRes?.words) && aiRes.words.length > 0) {
+    const wordEnd = Number(aiRes.words[aiRes.words.length - 1]?.end);
+    if (Number.isFinite(wordEnd) && wordEnd > 0) {
+      lastSpeechEndMs = Math.min(clipDurationMs, Math.max(1000, Math.round(wordEnd * 1000)));
+    }
+  }
+  const tailAfterSpeechMs = Math.max(0, Math.min(clipDurationMs, clipDurationMs - lastSpeechEndMs));
+
+  // Compensate for (a) silence after the last spoken word inside the clip + (b) processing/network latency
+  const processingDelayMs = Math.max(0, Math.min(18000, Date.now() - recordedEndEpochMs));
+  const livePositionMs = Math.max(0, Math.round(match.matchedEndMs + tailAfterSpeechMs + processingDelayMs));
 
   // 5. Ensure AngelFin + SubDL filters are loaded in D1 and push live sync command to TV
   let filterInfo = null;

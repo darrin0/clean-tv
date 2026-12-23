@@ -29,6 +29,7 @@ import com.cleansuite.cleantv.engine.BlackoutOverlayManager
 import com.cleansuite.cleantv.engine.FilterEngine
 import com.cleansuite.cleantv.engine.PlaybackClock
 import com.cleansuite.cleantv.engine.ProfanityMatcher
+import com.cleansuite.cleantv.engine.StatusHudOverlayManager
 import com.cleansuite.cleantv.engine.VideoFrameScanner
 import com.cleansuite.cleantv.model.ActivePlaybackState
 import com.cleansuite.cleantv.model.FilterCue
@@ -84,6 +85,7 @@ class CleanTvGuardService : Service() {
 
     private lateinit var audioMuteController: AudioMuteController
     private lateinit var blackoutManager: BlackoutOverlayManager
+    private lateinit var statusHudManager: StatusHudOverlayManager
     private lateinit var audioAutoScan: AudioAutoScanEngine
     private lateinit var videoFrameScanner: VideoFrameScanner
     private lateinit var audioActivityMonitor: AudioActivityMonitor
@@ -104,6 +106,7 @@ class CleanTvGuardService : Service() {
     @Volatile private var lastRemoteKey: String = ""
     @Volatile private var filterStatusText: String = "Monitoring"
     @Volatile private var lastLoggedCueId: String = ""
+    @Volatile private var wasMutedLastTick: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
@@ -111,6 +114,7 @@ class CleanTvGuardService : Service() {
 
         audioMuteController = AudioMuteController(applicationContext)
         blackoutManager = BlackoutOverlayManager(applicationContext)
+        statusHudManager = StatusHudOverlayManager(applicationContext)
 
         audioAutoScan = AudioAutoScanEngine(
             scope = serviceScope,
@@ -306,7 +310,12 @@ class CleanTvGuardService : Service() {
             while (isActive) {
                 val posMs = clock.currentPositionMs()
                 val pb = currentPlayback
-                val appMonitored = pb.appPackage.isBlank() || filterEngine.settings.isPackageMonitored(pb.appPackage)
+                // CRITICAL: Always keep filtering active during Manual Sync / Audio Auto-Sync
+                // (prevents Google TV launcher package from blocking cues or CH+/CH- marks!)
+                val appMonitored = manualOverrideActive ||
+                    pb.appPackage.isBlank() ||
+                    pb.appPackage == "manual" ||
+                    filterEngine.settings.isPackageMonitored(pb.appPackage)
 
                 if (appMonitored) {
                     val decision = filterEngine.evaluate(posMs)
@@ -318,6 +327,12 @@ class CleanTvGuardService : Service() {
                         remainingMs = decision.blackoutRemainingMs
                     )
                     audioMuteController.setMuted(decision.shouldMute)
+
+                    if (decision.shouldMute && !wasMutedLastTick && !decision.shouldBlackout) {
+                        val reason = decision.muteReason.ifBlank { "Audio Muted" }
+                        statusHudManager.showStatus("Muted: $reason", "CLEAN TV · AUDIO", 1800L)
+                    }
+                    wasMutedLastTick = decision.shouldMute
 
                     // Log new cue triggers once per cue ID for Parent Audit Log
                     val cue = decision.activeCue
@@ -341,6 +356,7 @@ class CleanTvGuardService : Service() {
                 } else {
                     blackoutManager.updateBlackout(show = false)
                     audioMuteController.setMuted(false)
+                    wasMutedLastTick = false
                 }
 
                 tickCounter++
@@ -391,7 +407,7 @@ class CleanTvGuardService : Service() {
                     hb.command?.let { executeRemoteCommand(it) }
                     publishUiSnapshot()
                 }
-                delay(5000L)
+                delay(2500L)
             }
         }
     }
@@ -433,8 +449,8 @@ class CleanTvGuardService : Service() {
                     manualOverrideActive = true
                     needsResyncFlag = false
                     val manualState = ActivePlaybackState(
-                        appPackage = foregroundPkg.ifBlank { "manual" },
-                        appName = currentPlayback.appName.ifBlank { "Manual Sync" },
+                        appPackage = "manual",
+                        appName = "Synced",
                         title = title,
                         subtitle = seHint,
                         mediaKey = finalKey,
@@ -447,7 +463,7 @@ class CleanTvGuardService : Service() {
                         positionUpdateElapsedMs = android.os.SystemClock.elapsedRealtime()
                     )
                     applyPlaybackState(manualState)
-                    showTvToast("Clean TV: Synced \"$title\" at ${MediaKeyUtils.formatTimestamp(cmd.positionMs)}")
+                    showTvToast("Synced \"$title\" @ ${MediaKeyUtils.formatTimestamp(cmd.positionMs)}")
                 }
             }
         }
@@ -539,6 +555,7 @@ class CleanTvGuardService : Service() {
                     rec.calibrated -> "Synced (${rec.cues.size} cues)"
                     else -> "Active (${rec.cues.size} cues)"
                 }
+                showTvToast("Loaded ${rec.cues.size} filter cues for \"${rec.title}\"")
             } else {
                 filterEngine.cues = emptyList()
                 filterStatusText = if (audioAutoScan.isCapturing) {
@@ -552,6 +569,7 @@ class CleanTvGuardService : Service() {
     }
 
     private fun showTvToast(message: String) {
+        statusHudManager.showStatus(message.removePrefix("Clean TV: "), "CLEAN TV", 3400L)
         mainHandler.post {
             Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
         }
@@ -742,6 +760,7 @@ class CleanTvGuardService : Service() {
         super.onDestroy()
         stopAutoScanners()
         audioActivityMonitor.stop()
+        statusHudManager.release()
         blackoutManager.release()
         audioMuteController.release()
         serviceScope.cancel()

@@ -7,10 +7,10 @@
 // ============================================================================
 
 const TARGET_SR = 16000;
-const CLIP_MS = 9000;
+const DEFAULT_CLIP_MS = 14000; // 14s default bridges gaps in dialogue
 const SILENCE_RMS = 0.004;
 const DRIFT_RECHECK_MS = 210000; // Gentle 3.5-min drift check when locked
-const RETRY_DELAY_MS = 3500;
+const RETRY_DELAY_MS = 2500;
 const STORAGE_PREFS_KEY = "clean_tv_audio_sync_prefs_v1";
 
 function loadPrefs() {
@@ -136,7 +136,7 @@ export function initAudioSyncModule({ getDevices, apiFetch, showBanner, onSynced
   titleEl.textContent = "Auto-Sync via Room Audio (Prime / DRM Companion)";
   const subEl = document.createElement("p");
   subEl.className = "card-sub";
-  subEl.textContent = "Listens to ~9s of TV audio via your phone/PC mic, matches spoken lines to SubDL subtitles, loads AngelFin blackouts, and locks your TV clock automatically — zero DRM issues.";
+  subEl.textContent = "Listens to TV audio via your phone/PC mic, matches spoken dialogue to SubDL subtitles with speech-end + transit-time compensation, loads AngelFin blackouts, and locks your TV clock automatically.";
   hWrap.append(titleEl, subEl);
 
   const badge = document.createElement("span");
@@ -175,7 +175,15 @@ export function initAudioSyncModule({ getDevices, apiFetch, showBanner, onSynced
   epInput.min = "0";
   epInput.max = "999";
   epInput.value = String(prefs.lastEpisode || 0);
-  seWrap.append(makeField("Season", seasonInput), makeField("Episode", epInput));
+  const clipSel = document.createElement("select");
+  [[10000, "10s"], [14000, "14s (Best)"], [18000, "18s (Quiet)"]].forEach(([ms, lbl]) => {
+    const o = document.createElement("option");
+    o.value = String(ms);
+    o.textContent = lbl;
+    o.selected = (Number(prefs.clipMs) || DEFAULT_CLIP_MS) === ms;
+    clipSel.appendChild(o);
+  });
+  seWrap.append(makeField("Season", seasonInput), makeField("Episode", epInput), makeField("Listen Window", clipSel));
 
   row1.append(
     makeField("Target TV", deviceSel),
@@ -212,7 +220,7 @@ export function initAudioSyncModule({ getDevices, apiFetch, showBanner, onSynced
   const startBtn = document.createElement("button");
   startBtn.type = "button";
   startBtn.className = "btn btn-primary btn-sm";
-  startBtn.textContent = "Start Auto-Sync (9s)";
+  startBtn.textContent = "Start Auto-Sync";
 
   const resyncNowBtn = document.createElement("button");
   resyncNowBtn.type = "button";
@@ -236,6 +244,11 @@ export function initAudioSyncModule({ getDevices, apiFetch, showBanner, onSynced
   slot.textContent = "";
   slot.appendChild(card);
 
+  function getClipMs() {
+    const v = Number(clipSel.value);
+    return Number.isFinite(v) && v >= 6000 ? v : DEFAULT_CLIP_MS;
+  }
+
   function persistCurrentPrefs() {
     savePrefs({
       autoStart: autoStart.chk.checked,
@@ -243,12 +256,14 @@ export function initAudioSyncModule({ getDevices, apiFetch, showBanner, onSynced
       lastTitle: titleInput.value.trim(),
       lastSeason: Number(seasonInput.value) || 0,
       lastEpisode: Number(epInput.value) || 0,
+      clipMs: getClipMs(),
     });
   }
 
   autoStart.chk.addEventListener("change", persistCurrentPrefs);
   smartResync.chk.addEventListener("change", persistCurrentPrefs);
   titleInput.addEventListener("change", persistCurrentPrefs);
+  clipSel.addEventListener("change", persistCurrentPrefs);
 
   function setUiState(badgeText, badgeClass, detailText) {
     badge.textContent = badgeText;
@@ -383,8 +398,9 @@ export function initAudioSyncModule({ getDevices, apiFetch, showBanner, onSynced
         return;
       }
 
-      setUiState("Listening", "pill-mute", `${reasonLabel} (${Math.round(CLIP_MS / 1000)}s)... keep TV audio audible.`);
-      const clip = await captureOneClip(CLIP_MS);
+      const activeClipMs = getClipMs();
+      setUiState("Listening", "pill-mute", `${reasonLabel} (${Math.round(activeClipMs / 1000)}s)... keep TV audio audible.`);
+      const clip = await captureOneClip(activeClipMs);
       if (!running) return;
 
       if (clip.silent) {

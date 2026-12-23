@@ -1228,7 +1228,14 @@ async function handleDeviceHeartbeat(request, env) {
   let pendingCommand = null;
   try {
     const parsedCmd = JSON.parse(row.pending_command_json || "{}");
-    if (parsedCmd && parsedCmd.type) pendingCommand = parsedCmd;
+    if (parsedCmd && parsedCmd.type) {
+      pendingCommand = parsedCmd;
+      // Compensate for queue wait time between command creation and TV heartbeat delivery!
+      if (pendingCommand.type === "set_manual_media" && Number(pendingCommand.createdAt) > 0) {
+        const transitMs = Math.max(0, Math.min(20000, now - Number(pendingCommand.createdAt)));
+        pendingCommand.positionMs = Math.max(0, Math.round((Number(pendingCommand.positionMs) || 0) + transitMs));
+      }
+    }
   } catch {
     pendingCommand = null;
   }
@@ -1270,6 +1277,19 @@ async function handleListDevices(env, request) {
   });
 
   return jsonResponse({ ok: true, devices }, 200, request);
+}
+
+async function handleDeleteDevice(url, env, request) {
+  const auth = await verifyParentToken(request, env);
+  if (!auth.ok) {
+    return jsonResponse({ ok: false, error: "Parent PIN unlock required" }, 401, request);
+  }
+  const deviceId = String(url.searchParams.get("deviceId") || "").trim().slice(0, 64);
+  if (!deviceId) {
+    return jsonResponse({ ok: false, error: "Missing deviceId" }, 400, request);
+  }
+  await env.DB.prepare("DELETE FROM tv_devices WHERE device_id = ?").bind(deviceId).run();
+  return jsonResponse({ ok: true, deleted: deviceId }, 200, request);
 }
 
 async function handleDeviceRemoteCommand(request, env) {
@@ -1436,6 +1456,9 @@ export default {
         }
         if (pathname === "/api/devices" && request.method === "GET") {
           return await handleListDevices(env, request);
+        }
+        if (pathname === "/api/devices" && request.method === "DELETE") {
+          return await handleDeleteDevice(url, env, request);
         }
         if (pathname === "/api/devices/remote" && request.method === "POST") {
           return await handleDeviceRemoteCommand(request, env);
