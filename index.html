@@ -114,6 +114,7 @@
                 <p class="card-sub" id="editorSub">Add exact blackout (video) and mute (audio) timestamp windows.</p>
               </div>
               <div class="row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="exportEdlBtn">Export .EDL</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="exportJsonBtn">Export JSON</button>
                 <button type="button" class="btn btn-danger btn-sm hidden" id="deleteTitleBtn">Delete</button>
               </div>
@@ -268,19 +269,27 @@
               </div>
               <div class="divider"></div>
               <div class="field">
-                <label for="subtitleFileInput">Upload .SRT or .VTT Subtitle File</label>
-                <input id="subtitleFileInput" type="file" accept=".srt,.vtt,.txt" />
+                <label for="filterUrlInput">Pull .EDL / .MCF / .JSON from URL (e.g. GitHub raw or community filter link)</label>
+                <div class="search-row">
+                  <input id="filterUrlInput" type="text" placeholder="https://raw.githubusercontent.com/.../movie.edl" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="pullFilterUrlBtn">Pull URL</button>
+                </div>
               </div>
               <div class="field">
-                <label for="subtitleTextInput">Subtitle Text (or paste directly)</label>
-                <textarea id="subtitleTextInput" rows="7" placeholder="1&#10;00:14:21,500 --> 00:14:24,100&#10;What the heck was that?"></textarea>
+                <label for="subtitleFileInput">Upload .SRT, .VTT, .EDL, .MCF, or .JSON File</label>
+                <input id="subtitleFileInput" type="file" accept=".srt,.vtt,.edl,.mcf,.json,.txt" />
+              </div>
+              <div class="field">
+                <label for="subtitleTextInput">Subtitle (.SRT/.VTT) or Filter (.EDL/.MCF/.JSON) Text</label>
+                <textarea id="subtitleTextInput" rows="7" placeholder="Paste .srt subtitles, Kodi/Editarr .edl lines (e.g. 120.5 124.0 0 # immodesty), or .mcf blocks..."></textarea>
               </div>
               <div class="field">
                 <label for="sceneNotesInput">Optional Scene / Visual Blackout Notes (for Gemini AI)</label>
                 <textarea id="sceneNotesInput" rows="4" placeholder="e.g. 00:32:10 - 00:32:45 intense fight scene (blackout + mute)&#10;01:05:12 - 01:05:50 immodest beach scene (blackout)"></textarea>
               </div>
               <div class="row-actions">
-                <button type="button" class="btn btn-primary" id="parseSubtitlesBtn">Scan Subtitles (Instant)</button>
+                <button type="button" class="btn btn-primary" id="parseSubtitlesBtn">Scan Subtitles (.SRT/.VTT)</button>
+                <button type="button" class="btn btn-secondary" id="importFilterFileBtn">Parse .EDL / .MCF / .JSON</button>
                 <button type="button" class="btn btn-secondary" id="aiGenerateBtn">Generate with Gemini AI</button>
               </div>
             </div>

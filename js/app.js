@@ -748,6 +748,27 @@ async function handleDeleteTitle() {
   }
 }
 
+function handleExportEdl() {
+  const title = document.getElementById("metaTitle").value.trim() || "clean-tv-filter";
+  const lines = state.editingCues
+    .slice()
+    .sort((a, b) => a.startMs - b.startMs)
+    .map((c) => {
+      const startSec = (c.startMs / 1000).toFixed(2);
+      const endSec = (c.endMs / 1000).toFixed(2);
+      const code = c.action === "mute" ? 1 : (c.action === "blackout" ? 3 : 0);
+      const note = `${c.category}${c.label ? `: ${c.label}` : ""}`;
+      return `${startSec}\t${endSec}\t${code}\t# ${note}`;
+    });
+  const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.edl`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function handleExportJson() {
   const title = document.getElementById("metaTitle").value.trim() || "clean-tv-filter";
   const payload = {
@@ -844,6 +865,49 @@ async function handleAutoFetchSubtitles() {
       `Fetched via ${data.provider} (${data.releaseName}) → scanned ${data.totalBlocks} lines, found ${state.builderCues.length} mute cues.`;
     renderBuilderPreview();
     showBanner(`Found ${state.builderCues.length} exact mute cues via ${data.provider}! Click "Save to Library" to store.`);
+  } catch (err) {
+    showBanner(err.message, true);
+  }
+}
+
+async function handleImportFilterFile(filenameHint = "") {
+  const content = document.getElementById("subtitleTextInput").value.trim();
+  if (!content) {
+    showBanner("Upload or paste an .edl, .mcf, or .json filter file first.", true);
+    return;
+  }
+  try {
+    const data = await apiFetch("/api/import-filter-file", {
+      method: "POST",
+      body: JSON.stringify({ content, filename: filenameHint }),
+    });
+    state.builderCues = data.cues || [];
+    document.getElementById("builderSummary").textContent =
+      `Parsed ${data.format.toUpperCase()} → loaded ${state.builderCues.length} blackout/mute cues.`;
+    renderBuilderPreview();
+    showBanner(`Imported ${state.builderCues.length} cues from ${data.format.toUpperCase()}! Click "Save to Library" to store.`);
+  } catch (err) {
+    showBanner(err.message, true);
+  }
+}
+
+async function handlePullFilterUrl() {
+  const url = document.getElementById("filterUrlInput").value.trim();
+  if (!url) {
+    showBanner("Enter a public https:// URL to an .edl, .mcf, or .json file.", true);
+    return;
+  }
+  showBanner("Pulling filter file from URL...");
+  try {
+    const data = await apiFetch("/api/import-filter-file", {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    });
+    state.builderCues = data.cues || [];
+    document.getElementById("builderSummary").textContent =
+      `Pulled ${data.format.toUpperCase()} from URL → loaded ${state.builderCues.length} blackout/mute cues.`;
+    renderBuilderPreview();
+    showBanner(`Pulled ${state.builderCues.length} cues (${data.format.toUpperCase()})! Enter a title and click "Save to Library".`);
   } catch (err) {
     showBanner(err.message, true);
   }
@@ -1181,6 +1245,7 @@ function initEvents() {
   document.getElementById("addCueForm")?.addEventListener("submit", handleAddCueSubmit);
   document.getElementById("saveTitleBtn")?.addEventListener("click", handleSaveTitle);
   document.getElementById("deleteTitleBtn")?.addEventListener("click", handleDeleteTitle);
+  document.getElementById("exportEdlBtn")?.addEventListener("click", handleExportEdl);
   document.getElementById("exportJsonBtn")?.addEventListener("click", handleExportJson);
 
   document.getElementById("subtitleFileInput")?.addEventListener("change", async (ev) => {
@@ -1189,11 +1254,17 @@ function initEvents() {
     const text = await file.text();
     document.getElementById("subtitleTextInput").value = text;
     if (!document.getElementById("builderTitle").value.trim()) {
-      document.getElementById("builderTitle").value = file.name.replace(/\.(?:srt|vtt|txt)$/i, "").replace(/[._]+/g, " ");
+      document.getElementById("builderTitle").value = file.name.replace(/\.(?:srt|vtt|edl|mcf|json|txt)$/i, "").replace(/[._]+/g, " ");
     }
-    showBanner(`Loaded "${file.name}" (${text.length.toLocaleString()} chars). Click "Scan Subtitles".`);
+    if (/\.(?:edl|mcf|json)$/i.test(file.name)) {
+      await handleImportFilterFile(file.name);
+    } else {
+      showBanner(`Loaded "${file.name}" (${text.length.toLocaleString()} chars). Click "Scan Subtitles".`);
+    }
   });
   document.getElementById("autoFetchSubsBtn")?.addEventListener("click", handleAutoFetchSubtitles);
+  document.getElementById("pullFilterUrlBtn")?.addEventListener("click", handlePullFilterUrl);
+  document.getElementById("importFilterFileBtn")?.addEventListener("click", () => handleImportFilterFile(""));
   document.getElementById("parseSubtitlesBtn")?.addEventListener("click", handleParseSubtitles);
   document.getElementById("aiGenerateBtn")?.addEventListener("click", handleAiGenerate);
   document.getElementById("saveBuilderCuesBtn")?.addEventListener("click", handleSaveBuilderCues);

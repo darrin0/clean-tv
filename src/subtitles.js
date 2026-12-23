@@ -212,30 +212,40 @@ async function fetchFromOpenSubtitles(env, { title, season = 0, episode = 0, yea
 }
 
 // --- Provider 2: SubDL API v1 ---
-async function fetchFromSubDL(env, { title, season = 0, episode = 0, year = 0 }) {
-  if (!env.SUBDL_API_KEY) return null;
-
+async function querySubDL(env, queryParams) {
   const params = new URLSearchParams({
     api_key: env.SUBDL_API_KEY,
-    film_name: title,
     languages: "EN",
+    ...queryParams,
   });
-  if (season > 0 && episode > 0) {
-    params.set("type", "tv");
-    params.set("season_number", String(season));
-    params.set("episode_number", String(episode));
-  } else {
-    params.set("type", "movie");
-    if (year > 1900) params.set("year", String(year));
-  }
-
   const searchRes = await fetch(`${SUBDL_BASE}?${params.toString()}`, {
     headers: { "Accept": "application/json" },
   });
-  if (!searchRes.ok) return null;
-
+  if (!searchRes.ok) return [];
   const data = await searchRes.json();
-  const subs = Array.isArray(data?.subtitles) ? data.subtitles : [];
+  return Array.isArray(data?.subtitles) ? data.subtitles : [];
+}
+
+async function fetchFromSubDL(env, { title, season = 0, episode = 0, year = 0 }) {
+  if (!env.SUBDL_API_KEY) return null;
+
+  let subs = [];
+  if (season > 0 && episode > 0) {
+    subs = await querySubDL(env, {
+      film_name: title,
+      type: "tv",
+      season_number: String(season),
+      episode_number: String(episode),
+    });
+  } else {
+    const q = { film_name: title, type: "movie" };
+    if (year > 1900) q.year = String(year);
+    subs = await querySubDL(env, q);
+    // Fallback without type restriction (catches TV shows/episodes when season/episode weren't exposed)
+    if (subs.length === 0) {
+      subs = await querySubDL(env, { film_name: title });
+    }
+  }
   if (subs.length === 0) return null;
 
   const ranked = subs

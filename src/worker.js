@@ -14,6 +14,7 @@ import {
   isAiLockedSource,
   normalizeComparableText,
   normalizeMediaKey,
+  parseFilterFileAuto,
   sanitizeAndDedupeCues,
   sanitizeParentSettings,
 } from "./filters.js";
@@ -641,6 +642,58 @@ async function handleDeleteFilter(url, env, request) {
 // Route Handlers — Subtitle Parser, AI Filter Generator & Auto-Scan Pipelines
 // ============================================================================
 
+function isSafePublicHttpsUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:") return false;
+    const host = u.hostname.toLowerCase();
+    if (!host || host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false;
+    if (/^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.|\[::1\])/.test(host)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function handleImportFilterFile(request, env) {
+  const body = await readBoundedJson(request, MAX_SUBTITLE_BODY_BYTES);
+  let content = String(body?.content || "").trim();
+  let filename = String(body?.filename || "").trim().slice(0, 160);
+  const remoteUrl = String(body?.url || "").trim();
+
+  if (!content && remoteUrl) {
+    if (!isSafePublicHttpsUrl(remoteUrl)) {
+      return jsonResponse({ ok: false, error: "Only public https:// URLs are allowed for filter import." }, 400, request);
+    }
+    const resp = await fetch(remoteUrl, {
+      headers: { "User-Agent": "CleanTV/1.2 (+https://clean-tv.tvstandselect.workers.dev)" },
+    });
+    if (!resp.ok) {
+      return jsonResponse({ ok: false, error: `Could not fetch URL (HTTP ${resp.status})` }, 502, request);
+    }
+    const buf = await resp.arrayBuffer();
+    if (buf.byteLength > MAX_SUBTITLE_BODY_BYTES) {
+      return jsonResponse({ ok: false, error: "Remote filter file exceeds 1 MB limit" }, 413, request);
+    }
+    content = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+    if (!filename) {
+      filename = new URL(remoteUrl).pathname.split("/").pop() || "";
+    }
+  }
+
+  if (!content) {
+    return jsonResponse({ ok: false, error: "Paste or upload an .edl, .mcf, or .json file, or provide a public https:// URL." }, 400, request);
+  }
+
+  const parsed = parseFilterFileAuto(content, filename);
+  return jsonResponse({
+    ok: true,
+    format: parsed.format,
+    cueCount: parsed.cues.length,
+    cues: parsed.cues,
+  }, 200, request);
+}
+
 async function handleParseSubtitles(request, env) {
   const body = await readBoundedJson(request, MAX_SUBTITLE_BODY_BYTES);
   const subtitleText = String(body?.subtitleText || "");
@@ -1227,6 +1280,9 @@ export default {
         // AI & Subtitle endpoints that don't strictly require D1
         if (pathname === "/api/parse-subtitles" && request.method === "POST") {
           return await handleParseSubtitles(request, env);
+        }
+        if (pathname === "/api/import-filter-file" && request.method === "POST") {
+          return await handleImportFilterFile(request, env);
         }
         if (pathname === "/api/auto-fetch-subtitles" && request.method === "POST") {
           return await handleAutoFetchSubtitles(request, env);

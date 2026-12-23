@@ -599,3 +599,257 @@ export function extractBlockedCuesFromWhisper(aiRes, clipStartMs, clipDurationMs
 
   return sanitizeAndDedupeCues(hits);
 }
+
+// ============================================================================
+// Universal .EDL (Kodi / MPlayer / Plex / Editarr), .MCF (MovieContentFilter),
+// and JSON Cut-List Parser
+// ============================================================================
+
+function parseFlexibleTimeToMs(token) {
+  const s = String(token || "").trim();
+  if (!s) return null;
+  if (/^\d+(?:\.\d+)?$/.test(s)) {
+    return Math.round(Number(s) * 1000);
+  }
+  const m = s.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?$/);
+  if (!m) return null;
+  const hrs = Number(m[1] || 0);
+  const mins = Number(m[2] || 0);
+  const secs = Number(m[3] || 0);
+  const fracRaw = m[4] || "0";
+  const ms = fracRaw.length === 1
+    ? Number(fracRaw) * 100
+    : fracRaw.length === 2
+      ? Number(fracRaw) * 10
+      : Number(fracRaw);
+  return hrs * 3600000 + mins * 60000 + secs * 1000 + ms;
+}
+
+function mapCategoryHint(raw) {
+  const s = String(raw || "").toLowerCase();
+  if (/profan|lang|swear|curse|blasphem|vulgar|crude|audio/.test(s)) return "language";
+  if (/nudit|sex|immodest|sensual|kiss|suggestive|naked|lingerie|bath/.test(s)) return "immodesty";
+  if (/violen|gore|blood|kill|murder|fight|weapon|gun|death|brutal/.test(s)) return "violence";
+  if (/scary|horror|fright|disturb|monster|jump/.test(s)) return "scary";
+  if (/drug|alcohol|smok|substance|drink/.test(s)) return "substance";
+  return "";
+}
+
+function mapSeverityHint(raw) {
+  const s = String(raw || "").toLowerCase();
+  if (/mild|low|minor|1/.test(s)) return "mild";
+  if (/severe|high|strong|extreme|graphic|3/.test(s)) return "severe";
+  return "moderate";
+}
+
+export function parseEdlText(rawText) {
+  const lines = String(rawText || "").replace(/^\uFEFF/, "").split(/\r?\n/);
+  const cues = [];
+
+  lines.forEach((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("//") || trimmed.startsWith(";")) return;
+
+    // Separate optional trailing comment (e.g. "120.5 124.2 0 # immodesty scene")
+    const hashIdx = trimmed.indexOf("#");
+    const codePart = (hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed).trim();
+    const commentPart = (hashIdx >= 0 ? trimmed.slice(hashIdx + 1) : "").trim();
+
+    const parts = codePart.split(/\s+/);
+    if (parts.length < 3) return;
+
+    const startMs = parseFlexibleTimeToMs(parts[0]);
+    const endMs = parseFlexibleTimeToMs(parts[1]);
+    const actionCode = parts[2].toLowerCase();
+    if (startMs === null || endMs === null || endMs <= startMs) return;
+
+    // Kodi / MPlayer EDL codes: 0 = Hard Cut (blackout+mute), 1 = Mute, 2 = Scene Marker (ignore), 3 = Soft Cut (blackout)
+    if (actionCode === "2") return;
+
+    let action = "both";
+    let defaultCat = "immodesty";
+    if (actionCode === "1" || actionCode === "mute") {
+      action = "mute";
+      defaultCat = "language";
+    } else if (actionCode === "3" || actionCode === "blackout" || actionCode === "video") {
+      action = "blackout";
+      defaultCat = "custom";
+    } else if (actionCode === "0" || actionCode === "cut" || actionCode === "skip" || actionCode === "both") {
+      action = "both";
+      defaultCat = "immodesty";
+    } else {
+      return;
+    }
+
+    const extraComment = [commentPart, parts.slice(3).join(" ")].filter(Boolean).join(" ").trim();
+    const category = mapCategoryHint(extraComment) || defaultCat;
+    const severity = mapSeverityHint(extraComment);
+
+    cues.push({
+      id: `sub_edl_${idx}_${startMs}`,
+      action,
+      category,
+      severity,
+      startMs,
+      endMs,
+      label: extraComment ? extraComment.slice(0, 80) : (action === "mute" ? "EDL Mute" : "EDL Scene Filter"),
+      note: "Imported from .edl",
+      source: "subtitle-exact",
+      calibrated: true,
+    });
+  });
+
+  return sanitizeAndDedupeCues(cues);
+}
+
+export function parseMcfText(rawText) {
+  const text = String(rawText || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").trim();
+  if (!text) return [];
+
+  // 1. JSON-based MCF / AngelFin / Editarr / Clean TV JSON
+  if (text.startsWith("{") || text.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(text);
+      const list = Array.isArray(parsed)
+        ? parsed
+        : (parsed.cues || parsed.segments || parsed.filters || parsed.cuts || parsed.items || []);
+      if (Array.isArray(list)) {
+        const mapped = list.map((item, idx) => {
+          if (!item || typeof item !== "object") return null;
+          const startMs = item.startMs != null
+            ? Number(item.startMs)
+            : (item.start_ms != null
+              ? Number(item.start_ms)
+              : parseFlexibleTimeToMs(item.start ?? item.startTime ?? item.from));
+          const endMs = item.endMs != null
+            ? Number(item.endMs)
+            : (item.end_ms != null
+              ? Number(item.end_ms)
+              : parseFlexibleTimeToMs(item.end ?? item.endTime ?? item.to));
+          if (startMs == null || endMs == null || endMs <= startMs) return null;
+
+          const rawAct = String(item.action || item.type || item.channel || "").toLowerCase();
+          let action = "both";
+          if (rawAct.includes("mute") || rawAct === "audio") action = "mute";
+          else if (rawAct.includes("blackout") || rawAct === "video") action = "blackout";
+          else if (rawAct.includes("skip") || rawAct.includes("cut") || rawAct.includes("both")) action = "both";
+
+          const catHint = `${item.category || ""} ${item.tag || ""} ${item.label || ""} ${item.description || ""}`;
+          const category = mapCategoryHint(catHint) || (action === "mute" ? "language" : "immodesty");
+          const severity = mapSeverityHint(item.severity || item.level || catHint);
+
+          return {
+            id: `sub_mcf_${idx}_${Math.round(startMs)}`,
+            action,
+            category,
+            severity,
+            startMs: Math.round(startMs),
+            endMs: Math.round(endMs),
+            label: String(item.label || item.description || item.reason || category).slice(0, 80),
+            note: String(item.note || "Imported from .mcf/.json").slice(0, 180),
+            source: "subtitle-exact",
+            calibrated: true,
+          };
+        }).filter(Boolean);
+        return sanitizeAndDedupeCues(mapped);
+      }
+    } catch {
+      // Fall through to text-based MCF parser
+    }
+  }
+
+  // 2. WebVTT / SRT-style MovieContentFilter (.mcf) blocks
+  const blocks = text.split(/\n{2,}/);
+  const cues = [];
+
+  blocks.forEach((block, idx) => {
+    const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) return;
+
+    let timeIdx = -1;
+    for (let i = 0; i < Math.min(3, lines.length); i++) {
+      if (lines[i].includes("-->")) {
+        timeIdx = i;
+        break;
+      }
+    }
+    if (timeIdx < 0) return;
+
+    const parts = lines[timeIdx].split("-->");
+    const startMs = parseFlexibleTimeToMs(parts[0].trim().split(/\s+/)[0]);
+    const endMs = parseFlexibleTimeToMs(parts[1].trim().split(/\s+/)[0]);
+    if (startMs === null || endMs === null || endMs <= startMs) return;
+
+    const meta = {};
+    const freeLines = [];
+    for (const line of lines.slice(timeIdx + 1)) {
+      const kv = line.match(/^([a-zA-Z_-]+)\s*:\s*(.+)$/);
+      if (kv) {
+        meta[kv[1].toLowerCase()] = kv[2].trim();
+      } else {
+        freeLines.push(line);
+      }
+    }
+
+    const joined = `${meta.category || ""} ${meta.type || ""} ${meta.description || ""} ${freeLines.join(" ")}`;
+    const channel = String(meta.channel || "").toLowerCase();
+    const rawAct = String(meta.action || "").toLowerCase();
+
+    let action = "both";
+    if (rawAct.includes("mute") || channel === "audio") {
+      action = "mute";
+    } else if (rawAct.includes("blackout") || channel === "video") {
+      action = "blackout";
+    } else if (rawAct.includes("skip") || rawAct.includes("cut") || channel === "both") {
+      action = "both";
+    } else if (mapCategoryHint(joined) === "language") {
+      action = "mute";
+    }
+
+    const category = mapCategoryHint(joined) || (action === "mute" ? "language" : "immodesty");
+    const severity = mapSeverityHint(meta.severity || meta.level || joined);
+    const label = (meta.description || meta.label || freeLines[0] || category).slice(0, 80);
+
+    cues.push({
+      id: `sub_mcf_${idx}_${startMs}`,
+      action,
+      category,
+      severity,
+      startMs,
+      endMs,
+      label,
+      note: "Imported from .mcf",
+      source: "subtitle-exact",
+      calibrated: true,
+    });
+  });
+
+  return sanitizeAndDedupeCues(cues);
+}
+
+export function parseFilterFileAuto(rawText, filenameHint = "") {
+  const hint = String(filenameHint || "").toLowerCase();
+  const trimmed = String(rawText || "").trim();
+  if (!trimmed) return { format: "empty", cues: [] };
+
+  if (hint.endsWith(".edl")) {
+    return { format: "edl", cues: parseEdlText(trimmed) };
+  }
+  if (hint.endsWith(".mcf") || hint.endsWith(".json")) {
+    return { format: hint.endsWith(".json") ? "json" : "mcf", cues: parseMcfText(trimmed) };
+  }
+
+  // Auto-detect format by content
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    return { format: "json", cues: parseMcfText(trimmed) };
+  }
+  if (trimmed.includes("-->")) {
+    // Distinguish WebVTT/MCF (has category:/action:/channel:) vs plain SRT/VTT dialogue
+    if (/(?:^|\n)\s*(?:category|action|channel|severity)\s*:/i.test(trimmed)) {
+      return { format: "mcf", cues: parseMcfText(trimmed) };
+    }
+    const parsed = extractMuteCuesFromSubtitles(trimmed);
+    return { format: "srt", cues: parsed.cues };
+  }
+  return { format: "edl", cues: parseEdlText(trimmed) };
+}
