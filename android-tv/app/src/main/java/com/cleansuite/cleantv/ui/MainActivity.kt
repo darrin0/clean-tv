@@ -172,7 +172,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchMediaProjectionOrMic() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val activeApp = CleanTvGuardService.latestSnapshot.appName
+        val isLikelyDrm = activeApp.contains("prime", ignoreCase = true) ||
+            activeApp.contains("amazon", ignoreCase = true) ||
+            activeApp.contains("netflix", ignoreCase = true) ||
+            activeApp.contains("disney", ignoreCase = true) ||
+            activeApp.contains("hulu", ignoreCase = true)
+
+        if (!isLikelyDrm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 projectionLauncher.launch(mgr.createScreenCaptureIntent())
@@ -182,7 +189,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         startServiceAction(CleanTvGuardService.ACTION_START_MIC_AUTOSCAN)
-        Toast.makeText(this, "Started Clean TV Microphone Auto-Scan.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Started DRM-safe Clean TV Microphone Auto-Scan.", Toast.LENGTH_SHORT).show()
     }
 
     private fun startServiceAction(actionName: String) {

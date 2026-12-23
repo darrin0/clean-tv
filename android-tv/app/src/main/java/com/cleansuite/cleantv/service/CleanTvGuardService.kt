@@ -1,5 +1,6 @@
 package com.cleansuite.cleantv.service
 
+import android.Manifest
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,6 +9,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -18,6 +20,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.cleansuite.cleantv.R
 import com.cleansuite.cleantv.engine.AudioAutoScanEngine
 import com.cleansuite.cleantv.engine.AudioMuteController
@@ -238,6 +241,43 @@ class CleanTvGuardService : Service() {
     }
 
     /**
+     * Widevine L1 DRM apps (Prime Video, Netflix, Disney+, Hulu, Max, etc.) refuse to play
+     * whenever an active MediaProjection session exists. Automatically tear down MediaProjection
+     * when a DRM app opens, falling back to DRM-safe Microphone Auto-Scan (if permitted) while
+     * keeping AngelFin, SubDL, Live Captions, Blackout Overlay, and Audio Mute 100% active.
+     */
+    internal fun enforceDrmSafeCapture(pkg: String) {
+        if (pkg.isBlank() || !DRM_PROTECTED_PACKAGES.contains(pkg)) return
+        if (mediaProjection == null) return
+
+        val wasAudioCapturing = audioAutoScan.isCapturing
+        audioAutoScan.stop()
+        videoFrameScanner.stop()
+        try { mediaProjection?.stop() } catch (_: Exception) {}
+        mediaProjection = null
+
+        val hasMicPerm = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (wasAudioCapturing && hasMicPerm && filterEngine.settings.autoScan.audioWhisperEnabled) {
+            startAsForeground(hasMediaProjection = false, hasMicrophone = true)
+            val micOk = audioAutoScan.start(mediaProjection = null)
+            filterStatusText = if (micOk) "DRM-Safe Auto-Scan (Mic)" else "DRM-Safe Guard"
+            showTvToast(
+                if (micOk) "Clean TV: Switched to DRM-safe Mic Auto-Scan for streaming app."
+                else "Clean TV: Paused screen capture so DRM video can play."
+            )
+        } else {
+            startAsForeground(hasMediaProjection = false, hasMicrophone = false)
+            filterStatusText = "DRM-Safe Guard"
+            showTvToast("Clean TV: Paused screen capture so DRM streaming video can play.")
+        }
+        publishUiSnapshot()
+    }
+
+    /**
      * 40ms precision filter loop — interpolates current playback position and applies
      * exact screen blackouts and audio mutes in real time.
      */
@@ -393,6 +433,9 @@ class CleanTvGuardService : Service() {
     }
 
     internal fun handlePlaybackUpdate(state: ActivePlaybackState) {
+        if (state.appPackage.isNotBlank()) {
+            enforceDrmSafeCapture(state.appPackage)
+        }
         // Keep manual "Now Watching" sync active if Prime Video / streaming app reports empty MediaSession
         if (manualOverrideActive && state.title.isBlank()) {
             // If the app at least reports a valid playback state/position, keep syncing pause/play & position!
@@ -703,6 +746,22 @@ class CleanTvGuardService : Service() {
         const val EXTRA_RESULT_DATA = "result_data"
         const val EXTRA_SYNC_DELTA_MS = "sync_delta_ms"
 
+        val DRM_PROTECTED_PACKAGES = setOf(
+            "com.amazon.amazonvideo.livingroom",
+            "com.amazon.avod.thirdpartyclient",
+            "com.netflix.ninja",
+            "com.netflix.mediaclient",
+            "com.disney.disneyplus",
+            "com.hulu.livingroomplus",
+            "com.hulu.plus",
+            "com.wbd.stream",
+            "com.hbo.hbonow",
+            "com.peacocktv.peacockandroid",
+            "com.cbs.ott",
+            "com.apple.atve.androidtv.appletv",
+            "com.espn.score_center"
+        )
+
         @Volatile var instance: CleanTvGuardService? = null
             private set
 
@@ -721,7 +780,10 @@ class CleanTvGuardService : Service() {
         }
 
         fun onForegroundPackageChanged(pkg: String) {
-            instance?.foregroundPkg = pkg
+            instance?.let { svc ->
+                svc.foregroundPkg = pkg
+                svc.enforceDrmSafeCapture(pkg)
+            }
         }
 
         fun onRemoteKeyObserved(keyName: String) {
