@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#c2410c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Clean TV" />
+  <meta name="description" content="Clean TV — Monitor TV streaming apps, schedule exact screen blackouts and audio mutes, and sync Android TV filters across your home." />
+  <title>Clean TV — Family TV Filter &amp; Parent Dashboard</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-group">
+        <img class="brand-logo" src="/icons/logo-tv.png" alt="" aria-hidden="true" width="48" height="48" />
+        <div>
+          <h1 class="brand-title">Clean TV</h1>
+          <div class="brand-sub">Family TV Blackout &amp; Audio Mute Guard</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="stats-pill" id="statsPill">Loading library...</span>
+        <button type="button" class="btn btn-secondary" id="parentLockBtn">Parent Lock</button>
+        <a class="btn btn-suite" href="https://clean-suite.tvstandselect.workers.dev" title="Back to Clean Suite Hub">
+          <img class="brand-logo mini-logo" src="/icons/logo-suite.png" alt="" aria-hidden="true" width="20" height="20" />
+          Clean Suite
+        </a>
+      </div>
+    </header>
+
+    <div class="status-banner hidden" id="statusBanner" role="status" aria-live="polite"></div>
+
+    <nav class="tab-bar" aria-label="Clean TV Sections">
+      <button type="button" class="tab-btn active" data-tab="live">Live TV Companion</button>
+      <button type="button" class="tab-btn" data-tab="library">Filter Library &amp; Cues</button>
+      <button type="button" class="tab-btn" data-tab="builder">Subtitle &amp; AI Builder</button>
+      <button type="button" class="tab-btn" data-tab="parent">Parent Controls</button>
+    </nav>
+
+    <main class="main-content">
+      <!-- ==================== TAB 1: LIVE TV COMPANION ==================== -->
+      <section class="tab-panel active" id="panel-live">
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Paired Android TV / Google TV Devices</h2>
+                <p class="card-sub">Monitors Netflix, YouTube, Disney+, Prime Video, Plex, and other streaming apps in real time.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="refreshDevicesBtn">Refresh</button>
+            </div>
+            <div id="devicesList" class="devices-list">
+              <div class="empty-state">No TVs paired yet. Open Clean TV on your Android TV or Fire TV and enter its 6-digit pairing code below.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Pair a TV Device</h2>
+                <p class="card-sub">Link your Android TV, Google TV, or Fire TV to sync your family profile and control filters live.</p>
+              </div>
+            </div>
+            <form id="pairForm" class="stack-form">
+              <div class="field">
+                <label for="pairCodeInput">6-Digit TV Pairing Code</label>
+                <input id="pairCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="e.g. 482910" required />
+              </div>
+              <div class="field">
+                <label for="pairNameInput">TV Room Name</label>
+                <input id="pairNameInput" type="text" maxlength="60" placeholder="Living Room TV" value="Living Room TV" />
+              </div>
+              <button type="submit" class="btn btn-primary">Pair TV Device</button>
+            </form>
+
+            <div class="divider"></div>
+            <h3 class="sub-heading">How Clean TV Works on Your TV</h3>
+            <ol class="info-list">
+              <li><strong>Detects Any Playing App:</strong> Uses Android TV MediaSession &amp; Accessibility monitoring to read the active app, title, and playback clock.</li>
+              <li><strong>Exact Video Blackouts:</strong> Raises an instant full-screen blackout overlay during inappropriate scenes using a 40ms interpolated clock.</li>
+              <li><strong>Exact Audio Mutes:</strong> Mutes TV media audio for profanity via shared timestamps, live closed captions, or Clean Music-style Whisper Auto-Scan.</li>
+              <li><strong>Shared Family Library:</strong> Every learned or refined timestamp syncs to Cloudflare D1 so it works automatically next time.</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: FILTER LIBRARY & CUES ==================== -->
+      <section class="tab-panel" id="panel-library">
+        <div class="library-layout">
+          <aside class="card library-sidebar">
+            <div class="card-header">
+              <h2 class="card-title">Filtered Titles</h2>
+              <button type="button" class="btn btn-primary btn-sm" id="newTitleBtn">+ New Title</button>
+            </div>
+            <div class="search-row">
+              <input type="search" id="librarySearchInput" placeholder="Search movies or shows..." />
+              <button type="button" class="btn btn-secondary btn-sm" id="librarySearchBtn">Find</button>
+            </div>
+            <div id="libraryList" class="title-list">
+              <div class="empty-state">Loading titles...</div>
+            </div>
+          </aside>
+
+          <div class="card library-editor">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="editorHeading">Create or Select a Title</h2>
+                <p class="card-sub" id="editorSub">Add exact blackout (video) and mute (audio) timestamp windows.</p>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="exportJsonBtn">Export JSON</button>
+                <button type="button" class="btn btn-danger btn-sm hidden" id="deleteTitleBtn">Delete</button>
+              </div>
+            </div>
+
+            <div class="meta-grid">
+              <div class="field">
+                <label for="metaTitle">Movie / Episode Title</label>
+                <input id="metaTitle" type="text" placeholder="e.g. Jurassic Park" />
+              </div>
+              <div class="field">
+                <label for="metaType">Type</label>
+                <select id="metaType">
+                  <option value="movie">Movie</option>
+                  <option value="episode">TV Episode</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="metaSeries">Series Name (if episode)</label>
+                <input id="metaSeries" type="text" placeholder="Optional" />
+              </div>
+              <div class="field field-mini-row">
+                <div>
+                  <label for="metaSeason">Season</label>
+                  <input id="metaSeason" type="number" min="0" max="99" value="0" />
+                </div>
+                <div>
+                  <label for="metaEpisode">Episode</label>
+                  <input id="metaEpisode" type="number" min="0" max="999" value="0" />
+                </div>
+                <div>
+                  <label for="metaYear">Year</label>
+                  <input id="metaYear" type="number" min="0" max="2100" value="0" />
+                </div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+            <h3 class="sub-heading">Add Blackout / Mute Timestamp Cue</h3>
+            <form id="addCueForm" class="cue-form">
+              <div class="field">
+                <label for="cueStart">Start (H:MM:SS.s)</label>
+                <input id="cueStart" type="text" placeholder="0:14:22.5" required />
+              </div>
+              <div class="field">
+                <label for="cueEnd">End (H:MM:SS.s)</label>
+                <input id="cueEnd" type="text" placeholder="0:14:26.0" required />
+              </div>
+              <div class="field">
+                <label for="cueAction">Action</label>
+                <select id="cueAction">
+                  <option value="mute">Mute Audio</option>
+                  <option value="blackout">Blackout Video</option>
+                  <option value="both">Both (Blackout + Mute)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cueCategory">Category</label>
+                <select id="cueCategory">
+                  <option value="language">Language</option>
+                  <option value="immodesty">Immodesty</option>
+                  <option value="violence">Violence</option>
+                  <option value="scary">Scary / Intense</option>
+                  <option value="substance">Substance</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cueSeverity">Severity</label>
+                <select id="cueSeverity">
+                  <option value="mild">Mild</option>
+                  <option value="moderate" selected>Moderate</option>
+                  <option value="severe">Severe</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cueLabel">Safe Label / Word</label>
+                <input id="cueLabel" type="text" maxlength="80" placeholder="e.g. f*** or Immodest scene" />
+              </div>
+              <div class="field cue-submit-wrap">
+                <button type="submit" class="btn btn-secondary">Add Cue</button>
+              </div>
+            </form>
+
+            <div class="table-wrap">
+              <table class="cue-table">
+                <thead>
+                  <tr>
+                    <th>Start</th>
+                    <th>End</th>
+                    <th>Action</th>
+                    <th>Category</th>
+                    <th>Label</th>
+                    <th>Source</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="cueTableBody">
+                  <tr><td colspan="7" class="empty-cell">No cues yet. Add one above or import subtitles.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="editor-footer">
+              <span class="muted-note" id="editorCueSummary">0 cues</span>
+              <button type="button" class="btn btn-primary" id="saveTitleBtn">Save to Shared Clean TV Database</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: SUBTITLE & AI BUILDER ==================== -->
+      <section class="tab-panel" id="panel-builder">
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Subtitle &amp; AI Filter Builder</h2>
+                <p class="card-sub">Upload an <code>.srt</code> / <code>.vtt</code> subtitle file for instant exact profanity mutes, or use Gemini AI with scene notes to generate blackout &amp; mute cues.</p>
+              </div>
+            </div>
+
+            <div class="stack-form">
+              <div class="field">
+                <label for="builderTitle">Movie or Episode Title</label>
+                <input id="builderTitle" type="text" placeholder="e.g. Spider-Man: Homecoming" />
+              </div>
+              <div class="field-mini-row">
+                <div class="field">
+                  <label for="builderType">Type</label>
+                  <select id="builderType">
+                    <option value="movie">Movie</option>
+                    <option value="episode">TV Episode</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="builderSeason">Season</label>
+                  <input id="builderSeason" type="number" min="0" max="99" value="0" />
+                </div>
+                <div class="field">
+                  <label for="builderEpisode">Episode</label>
+                  <input id="builderEpisode" type="number" min="0" max="999" value="0" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="subtitleFileInput">Upload .SRT or .VTT Subtitle File</label>
+                <input id="subtitleFileInput" type="file" accept=".srt,.vtt,.txt" />
+              </div>
+              <div class="field">
+                <label for="subtitleTextInput">Subtitle Text (or paste directly)</label>
+                <textarea id="subtitleTextInput" rows="7" placeholder="1&#10;00:14:21,500 --> 00:14:24,100&#10;What the heck was that?"></textarea>
+              </div>
+              <div class="field">
+                <label for="sceneNotesInput">Optional Scene / Visual Blackout Notes (for Gemini AI)</label>
+                <textarea id="sceneNotesInput" rows="4" placeholder="e.g. 00:32:10 - 00:32:45 intense fight scene (blackout + mute)&#10;01:05:12 - 01:05:50 immodest beach scene (blackout)"></textarea>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-primary" id="parseSubtitlesBtn">Scan Subtitles (Instant)</button>
+                <button type="button" class="btn btn-secondary" id="aiGenerateBtn">Generate with Gemini AI</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Generated Cues Preview</h2>
+                <p class="card-sub" id="builderSummary">Scan subtitles or run Gemini AI to preview detected cues.</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm hidden" id="saveBuilderCuesBtn">Save to Library</button>
+            </div>
+            <div class="table-wrap">
+              <table class="cue-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Action</th>
+                    <th>Category</th>
+                    <th>Label</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="builderPreviewBody">
+                  <tr><td colspan="5" class="empty-cell">No generated cues yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: PARENT CONTROLS ==================== -->
+      <section class="tab-panel" id="panel-parent">
+        <div id="parentLockedNotice" class="card lock-card">
+          <h2 class="card-title">Parent Controls Locked</h2>
+          <p class="card-sub">Unlock with your Parent PIN to change filter categories, timing buffers, Auto-Scan settings, monitored TV apps, or view the audit log.</p>
+          <button type="button" class="btn btn-primary" id="unlockFromTabBtn">Unlock with Parent PIN</button>
+        </div>
+
+        <div id="parentControlsContent" class="hidden">
+          <div class="grid-two">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Family Filter Profile</h2>
+                <label class="toggle-inline">
+                  <input type="checkbox" id="masterEnabledCheck" checked />
+                  <span>Protection Active</span>
+                </label>
+              </div>
+
+              <div class="field">
+                <label for="agePresetSelect">Age Preset</label>
+                <select id="agePresetSelect">
+                  <option value="strict_under_10">Strict (Under 10)</option>
+                  <option value="tweens_10_13">Tweens (10–13)</option>
+                  <option value="family_teen">Family / Teen</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </div>
+
+              <div class="category-matrix" id="categoryMatrix"></div>
+
+              <div class="divider"></div>
+              <div class="field">
+                <label for="customWordsInput">Custom Blocked Words (comma-separated)</label>
+                <input id="customWordsInput" type="text" placeholder="e.g. stupid, idiot, shut up" />
+              </div>
+            </div>
+
+            <div class="card">
+              <h2 class="card-title">Timing, Blackout Overlay &amp; Auto-Scan</h2>
+              <p class="card-sub">Fine-tune lead/trail buffers and Clean Music-style automatic detection on Android TV.</p>
+
+              <div class="field-mini-row">
+                <div class="field">
+                  <label for="muteLeadInput">Mute Lead (ms)</label>
+                  <input id="muteLeadInput" type="number" min="0" max="2000" step="50" />
+                </div>
+                <div class="field">
+                  <label for="muteTrailInput">Mute Trail (ms)</label>
+                  <input id="muteTrailInput" type="number" min="0" max="2000" step="50" />
+                </div>
+              </div>
+
+              <div class="field-mini-row">
+                <div class="field">
+                  <label for="blackoutLeadInput">Blackout Lead (ms)</label>
+                  <input id="blackoutLeadInput" type="number" min="0" max="3000" step="50" />
+                </div>
+                <div class="field">
+                  <label for="blackoutTrailInput">Blackout Trail (ms)</label>
+                  <input id="blackoutTrailInput" type="number" min="0" max="3000" step="50" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="blackoutStyleSelect">Blackout Overlay Style</label>
+                <select id="blackoutStyleSelect">
+                  <option value="shield">Minimal Dark Shield ("Clean TV · Scene Filtered" + countdown)</option>
+                  <option value="solid_black">Pure Solid Black Screen (#000000)</option>
+                </select>
+              </div>
+
+              <div class="divider"></div>
+              <h3 class="sub-heading">Automatic Detection Engines (Android TV)</h3>
+              <label class="switch-row">
+                <input type="checkbox" id="autoCaptionsCheck" />
+                <span><strong>Live Closed-Caption Scanner:</strong> Reads on-screen captions via AccessibilityService and mutes profanity in real time + saves timestamps.</span>
+              </label>
+              <label class="switch-row">
+                <input type="checkbox" id="autoWhisperCheck" />
+                <span><strong>Audio Auto-Scan (Workers AI Whisper):</strong> Captures audio clips (like Clean Music), locks exact word timestamps, and shares them to D1.</span>
+              </label>
+              <label class="switch-row">
+                <input type="checkbox" id="autoVisionCheck" />
+                <span><strong>Non-DRM Video Frame Scanner (Beta):</strong> Periodically checks frames on YouTube/Plex/local players (auto-skips DRM apps like Netflix/Disney+).</span>
+              </label>
+
+              <div class="divider"></div>
+              <h3 class="sub-heading">Monitored Streaming Apps</h3>
+              <div id="monitoredAppsList" class="apps-checklist"></div>
+
+              <div class="editor-footer">
+                <button type="button" class="btn btn-primary" id="saveParentSettingsBtn">Save &amp; Sync to All TVs</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card audit-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Recent TV Filter Activity</h2>
+                <p class="card-sub">Log of recent blackouts and mutes triggered on paired TVs.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="refreshAuditBtn">Refresh Log</button>
+            </div>
+            <div class="table-wrap">
+              <table class="cue-table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>TV</th>
+                    <th>Title</th>
+                    <th>Time</th>
+                    <th>Action</th>
+                    <th>Category</th>
+                    <th>Detail</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody">
+                  <tr><td colspan="7" class="empty-cell">No activity logged yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      Clean TV · Part of the Clean Suite family · Shared Cloudflare D1 + Workers AI + Android TV Guard
+    </footer>
+  </div>
+
+  <!-- Parent PIN Modal -->
+  <div class="modal-backdrop hidden" id="pinModal" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+    <div class="modal-card">
+      <h2 id="pinModalTitle" class="card-title">Unlock Parent Controls</h2>
+      <p class="card-sub">Enter your Clean TV Parent PIN to manage family filter rules, pair TVs, or use live remote controls.</p>
+      <form id="pinForm" class="stack-form">
+        <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="Enter Parent PIN" required />
+        <div class="row-actions">
+          <button type="submit" class="btn btn-primary">Unlock</button>
+          <button type="button" class="btn btn-secondary" id="closePinModalBtn">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

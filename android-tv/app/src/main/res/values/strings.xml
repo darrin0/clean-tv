@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Clean TV</string>
+    <string name="notification_listener_label">Clean TV Media Monitor</string>
+    <string name="accessibility_service_label">Clean TV Caption &amp; Blackout Guard</string>
+    <string name="accessibility_service_desc">Allows Clean TV to read live closed captions for profanity muting, detect active TV streaming apps, and display an instant blackout overlay over inappropriate scenes.</string>
+</resources>

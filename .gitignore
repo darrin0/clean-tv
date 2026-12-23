@@ -1,0 +1,11 @@
+.wrangler/
+.dev.vars
+node_modules/
+android-tv/.gradle/
+android-tv/build/
+android-tv/app/build/
+android-tv/local.properties
+*.iml
+.idea/
+.DS_Store
+Thumbs.db
