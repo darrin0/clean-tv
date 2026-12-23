@@ -17,6 +17,10 @@ import {
   sanitizeAndDedupeCues,
   sanitizeParentSettings,
 } from "./filters.js";
+import {
+  autoFetchSubtitleText,
+  getSubtitleProvidersStatus,
+} from "./subtitles.js";
 
 const MAX_JSON_BODY_BYTES = 262144;     // 256 KB (handles full movie cue lists)
 const MAX_SUBTITLE_BODY_BYTES = 1048576; // 1 MB (.srt / .vtt files)
@@ -263,11 +267,96 @@ function generateDeviceToken() {
 // Route Handlers — Filter Database
 // ============================================================================
 
+async function autoFetchAndStoreFilter(env, { mediaKey, title, season = 0, episode = 0, year = 0, saveToDb = true }) {
+  const fetched = await autoFetchSubtitleText(env, { title, season, episode, year });
+  if (!fetched) return null;
+
+  const settings = await loadParentSettings(env);
+  const parsed = extractMuteCuesFromSubtitles(fetched.subtitleText, settings.customBlockedWords);
+  const mediaType = season > 0 || episode > 0 ? "episode" : "movie";
+  const finalKey = normalizeMediaKey(mediaKey, title, season, episode, mediaType);
+  const now = Date.now();
+
+  if (saveToDb && env.DB && finalKey) {
+    const existing = await env.DB.prepare("SELECT * FROM tv_filters WHERE media_key = ?").bind(finalKey).first();
+    const existingRec = rowToFilterRecord(existing);
+    const mergedCues = existingRec
+      ? sanitizeAndDedupeCues([...existingRec.cues, ...parsed.cues])
+      : parsed.cues;
+    const nextRevision = (Number(existing?.revision) || 0) + 1;
+
+    await env.DB.prepare(
+      `INSERT INTO tv_filters (media_key, title, media_type, series_name, season, episode, year, duration_ms, calibrated, all_ai_verified, cues_json, updated_at, revision)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
+       ON CONFLICT(media_key) DO UPDATE SET
+         title = excluded.title,
+         calibrated = 1,
+         cues_json = excluded.cues_json,
+         updated_at = excluded.updated_at,
+         revision = tv_filters.revision + 1`
+    )
+      .bind(
+        finalKey,
+        title || existingRec?.title || finalKey,
+        mediaType,
+        mediaType === "episode" ? title : "",
+        season,
+        episode,
+        year,
+        existingRec?.durationMs || 0,
+        JSON.stringify(mergedCues),
+        now,
+        nextRevision
+      )
+      .run();
+
+    console.log(JSON.stringify({
+      event: "tv_subtitle_autofetched",
+      provider: fetched.provider,
+      mediaKey: finalKey,
+      releaseName: fetched.releaseName,
+      totalBlocks: parsed.totalBlocks,
+      cueCount: mergedCues.length,
+    }));
+
+    return {
+      provider: fetched.provider,
+      releaseName: fetched.releaseName,
+      totalBlocks: parsed.totalBlocks,
+      record: {
+        mediaKey: finalKey,
+        title: title || existingRec?.title || finalKey,
+        mediaType,
+        seriesName: mediaType === "episode" ? title : "",
+        season,
+        episode,
+        year,
+        durationMs: existingRec?.durationMs || 0,
+        calibrated: true,
+        allAiVerified: true,
+        updatedAt: now,
+        revision: nextRevision,
+        cues: mergedCues,
+      },
+    };
+  }
+
+  return {
+    provider: fetched.provider,
+    releaseName: fetched.releaseName,
+    totalBlocks: parsed.totalBlocks,
+    cues: parsed.cues,
+    record: null,
+  };
+}
+
 async function handleGetFilter(url, env, request) {
   const rawKey = url.searchParams.get("key") || "";
   const rawTitle = url.searchParams.get("title") || "";
   const season = Number(url.searchParams.get("season") || 0);
   const episode = Number(url.searchParams.get("episode") || 0);
+  const year = Number(url.searchParams.get("year") || 0);
+  const allowAutoFetch = url.searchParams.get("autoFetch") === "1";
 
   const mediaKey = normalizeMediaKey(rawKey, rawTitle, season, episode, season > 0 || episode > 0 ? "episode" : "movie");
   if (!mediaKey) {
@@ -297,11 +386,84 @@ async function handleGetFilter(url, env, request) {
     }
   }
 
+  // LRCLIB-style Automatic Subtitle Lookup when title isn't in D1 yet!
+  if (!row && allowAutoFetch && rawTitle && getSubtitleProvidersStatus(env).anyConfigured) {
+    const settings = await loadParentSettings(env);
+    if (settings.autoScan?.autoSubtitleLookupEnabled !== false) {
+      const auto = await autoFetchAndStoreFilter(env, {
+        mediaKey,
+        title: rawTitle,
+        season,
+        episode,
+        year,
+        saveToDb: true,
+      });
+      if (auto && auto.record) {
+        return jsonResponse({
+          ok: true,
+          found: true,
+          autoFetched: true,
+          provider: auto.provider,
+          releaseName: auto.releaseName,
+          record: auto.record,
+        }, 200, request);
+      }
+    }
+  }
+
   if (!row) {
     return jsonResponse({ ok: true, found: false, mediaKey, record: null }, 200, request);
   }
 
   return jsonResponse({ ok: true, found: true, record: rowToFilterRecord(row) }, 200, request);
+}
+
+async function handleAutoFetchSubtitles(request, env) {
+  const status = getSubtitleProvidersStatus(env);
+  if (!status.anyConfigured) {
+    return jsonResponse({
+      ok: false,
+      error: "No subtitle API key configured yet. Add SUBDL_API_KEY (free at subdl.com) or OPENSUBTITLES_API_KEY in Cloudflare Worker Secrets.",
+    }, 503, request);
+  }
+
+  const body = await readBoundedJson(request, 8192);
+  const title = String(body?.title || "").trim().slice(0, 160);
+  if (!title) {
+    return jsonResponse({ ok: false, error: "Enter a movie or show title" }, 400, request);
+  }
+
+  const season = Math.max(0, Math.min(99, Math.floor(Number(body?.season) || 0)));
+  const episode = Math.max(0, Math.min(999, Math.floor(Number(body?.episode) || 0)));
+  const year = Math.max(0, Math.min(2100, Math.floor(Number(body?.year) || 0)));
+  const saveToDb = Boolean(body?.saveToDb);
+
+  const auto = await autoFetchAndStoreFilter(env, {
+    mediaKey: String(body?.mediaKey || ""),
+    title,
+    season,
+    episode,
+    year,
+    saveToDb,
+  });
+
+  if (!auto) {
+    return jsonResponse({
+      ok: false,
+      error: `No English subtitles found for "${title}"${season > 0 ? ` S${season}E${episode}` : ""}. Try adjusting the title or uploading an .srt file.`,
+    }, 404, request);
+  }
+
+  const cues = auto.record ? auto.record.cues : (auto.cues || []);
+  return jsonResponse({
+    ok: true,
+    provider: auto.provider,
+    releaseName: auto.releaseName,
+    totalBlocks: auto.totalBlocks,
+    cueCount: cues.length,
+    cues,
+    record: auto.record,
+  }, 200, request);
 }
 
 async function handleSearchFilters(url, env, request) {
@@ -745,6 +907,7 @@ async function handleGetParentSettings(env, request) {
     ok: true,
     pinConfigured: Boolean(env.PARENT_PIN),
     geminiConfigured: Boolean(env.GEMINI_API_KEY),
+    subtitleProviders: getSubtitleProvidersStatus(env),
     settings,
   }, 200, request);
 }
@@ -1016,7 +1179,7 @@ async function handleDeviceRemoteCommand(request, env) {
     id: `cmd_${Date.now()}`,
     type,
     valueMs: nextOffset,
-    durationMs: Math.min(30000, Math.max(1000, Math.round(Number(body?.durationMs) || 5000))),
+    durationMs: Math.min(180000, Math.max(1000, Math.round(Number(body?.durationMs) || 5000))),
     createdAt: Date.now(),
   };
 
@@ -1059,6 +1222,9 @@ export default {
         // AI & Subtitle endpoints that don't strictly require D1
         if (pathname === "/api/parse-subtitles" && request.method === "POST") {
           return await handleParseSubtitles(request, env);
+        }
+        if (pathname === "/api/auto-fetch-subtitles" && request.method === "POST") {
+          return await handleAutoFetchSubtitles(request, env);
         }
         if (pathname === "/api/ai-generate-filters" && request.method === "POST") {
           return await handleAiGenerateFilters(request, env);

@@ -79,12 +79,12 @@
             </form>
 
             <div class="divider"></div>
-            <h3 class="sub-heading">How Clean TV Works on Your TV</h3>
+            <h3 class="sub-heading">One-Tap TV Remote Marking (While Watching)</h3>
             <ol class="info-list">
-              <li><strong>Detects Any Playing App:</strong> Uses Android TV MediaSession &amp; Accessibility monitoring to read the active app, title, and playback clock.</li>
-              <li><strong>Exact Video Blackouts:</strong> Raises an instant full-screen blackout overlay during inappropriate scenes using a 40ms interpolated clock.</li>
-              <li><strong>Exact Audio Mutes:</strong> Mutes TV media audio for profanity via shared timestamps, live closed captions, or Clean Music-style Whisper Auto-Scan.</li>
-              <li><strong>Shared Family Library:</strong> Every learned or refined timestamp syncs to Cloudflare D1 so it works automatically next time.</li>
+              <li><strong>Double-Press TV Remote Mute:</strong> Marks a profanity mute cue at the current timestamp and saves it to D1 automatically.</li>
+              <li><strong>Hold TV Remote Mute (~0.8s):</strong> Immediately shields the TV screen &amp; marks a Blackout Scene START; hold again when the scene ends to save &amp; resume!</li>
+              <li><strong>Color Remote Buttons (if available):</strong> Blue = Mark Mute Now, Red = Start/End Blackout Scene.</li>
+              <li><strong>Auto-Subtitle Lookup:</strong> Add a free <code>SUBDL_API_KEY</code> or <code>OPENSUBTITLES_API_KEY</code> secret in Cloudflare so new movies auto-load mute cues like LRCLIB on Clean Music.</li>
             </ol>
           </div>
         </div>
@@ -257,7 +257,16 @@
                   <label for="builderEpisode">Episode</label>
                   <input id="builderEpisode" type="number" min="0" max="999" value="0" />
                 </div>
+                <div class="field">
+                  <label for="builderYear">Year</label>
+                  <input id="builderYear" type="number" min="0" max="2100" value="0" />
+                </div>
               </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-primary" id="autoFetchSubsBtn">Auto-Find Subtitles (1-Click)</button>
+                <span class="muted-note" id="subProviderStatus">Checking subtitle API...</span>
+              </div>
+              <div class="divider"></div>
               <div class="field">
                 <label for="subtitleFileInput">Upload .SRT or .VTT Subtitle File</label>
                 <input id="subtitleFileInput" type="file" accept=".srt,.vtt,.txt" />
@@ -380,6 +389,10 @@
               <div class="divider"></div>
               <h3 class="sub-heading">Automatic Detection Engines (Android TV)</h3>
               <label class="switch-row">
+                <input type="checkbox" id="autoSubtitleLookupCheck" />
+                <span><strong>Auto-Subtitle Lookup (OpenSubtitles / SubDL):</strong> Automatically fetches English subtitles when a new movie/episode starts playing on TV and generates exact mute cues (like LRCLIB on Clean Music).</span>
+              </label>
+              <label class="switch-row">
                 <input type="checkbox" id="autoCaptionsCheck" />
                 <span><strong>Live Closed-Caption Scanner:</strong> Reads on-screen captions via AccessibilityService and mutes profanity in real time + saves timestamps.</span>
               </label>
@@ -391,6 +404,27 @@
                 <input type="checkbox" id="autoVisionCheck" />
                 <span><strong>Non-DRM Video Frame Scanner (Beta):</strong> Periodically checks frames on YouTube/Plex/local players (auto-skips DRM apps like Netflix/Disney+).</span>
               </label>
+
+              <div class="divider"></div>
+              <h3 class="sub-heading">One-Tap TV Remote Marking</h3>
+              <label class="switch-row">
+                <input type="checkbox" id="remoteMarkingEnabledCheck" />
+                <span><strong>Enable TV Remote Hotkeys:</strong> Double-press Remote Mute to mark profanity; hold Remote Mute (~0.8s) to mark Blackout Scene Start/End (plus Red/Blue remote buttons).</span>
+              </label>
+              <label class="switch-row">
+                <input type="checkbox" id="remoteInstantBlackoutCheck" />
+                <span><strong>Instant Blackout While Marking:</strong> Immediately black out the TV screen when marking a scene start, then resume when you mark the scene end.</span>
+              </label>
+              <div class="field">
+                <label for="remoteDefaultCatSelect">Default Remote Blackout Category</label>
+                <select id="remoteDefaultCatSelect">
+                  <option value="immodesty">Immodesty</option>
+                  <option value="violence">Violence</option>
+                  <option value="scary">Scary / Intense</option>
+                  <option value="substance">Substance</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </div>
 
               <div class="divider"></div>
               <h3 class="sub-heading">Monitored Streaming Apps</h3>

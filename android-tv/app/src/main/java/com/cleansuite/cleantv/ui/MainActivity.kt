@@ -35,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvPairingStatus: TextView
     private lateinit var tvPermissionSummary: TextView
     private lateinit var btnEnableAutoScan: Button
+    private lateinit var btnQuickMarkBlackout: Button
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val refreshRunnable = object : Runnable {
@@ -80,6 +81,7 @@ class MainActivity : AppCompatActivity() {
         tvPairingStatus = findViewById(R.id.tvPairingStatus)
         tvPermissionSummary = findViewById(R.id.tvPermissionSummary)
         btnEnableAutoScan = findViewById(R.id.btnEnableAutoScan)
+        btnQuickMarkBlackout = findViewById(R.id.btnQuickMarkBlackout)
 
         findViewById<Button>(R.id.btnNotificationAccess).setOnClickListener {
             openSettingsIntent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
@@ -135,6 +137,14 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnSyncPlus).setOnClickListener {
             nudgeSync(250L)
+        }
+
+        findViewById<Button>(R.id.btnQuickMarkMute).setOnClickListener {
+            startServiceAction(CleanTvGuardService.ACTION_MARK_MUTE_NOW)
+        }
+
+        btnQuickMarkBlackout.setOnClickListener {
+            startServiceAction(CleanTvGuardService.ACTION_TOGGLE_BLACKOUT_MARK)
         }
 
         // Start guard automatically when opened
@@ -232,6 +242,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnEnableAutoScan.text = if (snap.autoScanActive) "Stop Audio Auto-Scan" else "Enable Audio Auto-Scan"
+        btnQuickMarkBlackout.text = if (snap.markingBlackout) "End & Save Blackout Mark" else "Start Blackout Mark"
 
         val mediaOk = MediaMonitorNotificationService.instance != null
         val accOk = CaptionAndOverlayAccessibilityService.instance != null

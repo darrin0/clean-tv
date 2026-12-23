@@ -95,10 +95,18 @@ data class TimingSettings(
 )
 
 data class AutoScanSettings(
+    val autoSubtitleLookupEnabled: Boolean = true,
     val liveCaptionsEnabled: Boolean = true,
     val audioWhisperEnabled: Boolean = true,
     val videoVisionEnabled: Boolean = false,
     val visionIntervalSec: Int = 3
+)
+
+data class RemoteMarkingSettings(
+    val enabled: Boolean = true,
+    val instantBlackoutWhileMarking: Boolean = true,
+    val defaultBlackoutCategory: String = "immodesty",
+    val defaultBlackoutAction: String = "both"
 )
 
 data class ParentSettings(
@@ -109,6 +117,7 @@ data class ParentSettings(
     val timing: TimingSettings = TimingSettings(),
     val blackoutStyle: String = "shield",
     val autoScan: AutoScanSettings = AutoScanSettings(),
+    val remoteMarking: RemoteMarkingSettings = RemoteMarkingSettings(),
     val monitoredPackages: Set<String> = defaultPackages()
 ) {
     fun isPackageMonitored(pkg: String): Boolean {
@@ -177,10 +186,19 @@ data class ParentSettings(
 
             val aObj = obj.optJSONObject("autoScan")
             val autoScan = AutoScanSettings(
+                autoSubtitleLookupEnabled = aObj?.optBoolean("autoSubtitleLookupEnabled", true) ?: true,
                 liveCaptionsEnabled = aObj?.optBoolean("liveCaptionsEnabled", true) ?: true,
                 audioWhisperEnabled = aObj?.optBoolean("audioWhisperEnabled", true) ?: true,
                 videoVisionEnabled = aObj?.optBoolean("videoVisionEnabled", false) ?: false,
                 visionIntervalSec = aObj?.optInt("visionIntervalSec", 3) ?: 3
+            )
+
+            val rObj = obj.optJSONObject("remoteMarking")
+            val remoteMarking = RemoteMarkingSettings(
+                enabled = rObj?.optBoolean("enabled", true) ?: true,
+                instantBlackoutWhileMarking = rObj?.optBoolean("instantBlackoutWhileMarking", true) ?: true,
+                defaultBlackoutCategory = rObj?.optString("defaultBlackoutCategory", "immodesty") ?: "immodesty",
+                defaultBlackoutAction = rObj?.optString("defaultBlackoutAction", "both") ?: "both"
             )
 
             val appsArr = obj.optJSONArray("monitoredApps")
@@ -203,6 +221,7 @@ data class ParentSettings(
                 timing = timing,
                 blackoutStyle = obj.optString("blackoutStyle", "shield"),
                 autoScan = autoScan,
+                remoteMarking = remoteMarking,
                 monitoredPackages = if (pkgs.isEmpty()) defaultPackages() else pkgs
             )
         }

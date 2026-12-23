@@ -67,15 +67,23 @@ class CleanTvApiClient(
         }
     }
 
-    suspend fun fetchFilterForMedia(mediaKey: String, title: String, season: Int, episode: Int): FilterRecord? =
+    suspend fun fetchFilterForMedia(
+        mediaKey: String,
+        title: String,
+        season: Int,
+        episode: Int,
+        autoFetch: Boolean = true
+    ): FilterRecord? =
         withContext(Dispatchers.IO) {
             val q = buildString {
                 append("/api/filters?key=").append(URLEncoder.encode(mediaKey, "UTF-8"))
                 append("&title=").append(URLEncoder.encode(title, "UTF-8"))
                 if (season > 0) append("&season=").append(season)
                 if (episode > 0) append("&episode=").append(episode)
+                if (autoFetch) append("&autoFetch=1")
             }
-            val res = requestJson("GET", q) ?: return@withContext null
+            val res = requestJson("GET", q, timeoutMs = if (autoFetch) 18000 else 12000)
+                ?: return@withContext null
             if (!res.optBoolean("ok", false) || !res.optBoolean("found", false)) return@withContext null
             val recObj = res.optJSONObject("record") ?: return@withContext null
             FilterRecord.fromJson(recObj)

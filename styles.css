@@ -497,6 +497,25 @@ textarea {
   gap: 6px;
 }
 
+.couch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px dashed var(--border);
+}
+
+.couch-bar select {
+  width: auto;
+  min-width: 120px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+}
+
 .editor-footer {
   display: flex;
   align-items: center;

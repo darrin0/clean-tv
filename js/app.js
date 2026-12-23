@@ -49,13 +49,15 @@ const AGE_PRESETS = {
 const state = {
   parentToken: sessionStorage.getItem("clean_tv_parent_token") || "",
   pinConfigured: true,
+  subtitleProviders: { opensubtitlesConfigured: false, subdlConfigured: false, anyConfigured: false },
   settings: null,
   devices: [],
   titles: [],
   selectedTitle: null,
   editingCues: [],
   builderCues: [],
-  liveBlackoutMarks: new Map(), // deviceId -> { mediaKey, title, startMs }
+  liveBlackoutMarks: new Map(), // deviceId -> { mediaKey, title, startMs, category }
+  couchCategory: "immodesty",
 };
 
 // --- Formatting & Parsing Helpers ---
@@ -238,8 +240,8 @@ async function quickRecordMuteNow(device) {
     action: "mute",
     category: "language",
     severity: "moderate",
-    startMs: Math.max(0, posMs - 900),
-    endMs: posMs + 600,
+    startMs: Math.max(0, posMs - 1200),
+    endMs: posMs + 500,
     label: "Marked live",
     note: `Marked live from ${device.deviceName}`,
     source: "manual",
@@ -255,7 +257,9 @@ async function quickRecordMuteNow(device) {
         cues: [cue],
       }),
     });
-    await sendRemoteCommand(device.deviceId, { type: "reload_filters" });
+    if (state.parentToken) {
+      await sendRemoteCommand(device.deviceId, { type: "reload_filters" });
+    }
     showBanner(`Saved live mute cue at ${formatMs(cue.startMs)} for "${np.title}".`);
     await loadLibrary();
     await loadStats();
@@ -274,12 +278,21 @@ async function toggleLiveBlackoutMark(device) {
   const posMs = Math.max(0, Number(np.positionMs) || 0);
 
   if (!existing) {
+    const category = state.couchCategory || "immodesty";
     state.liveBlackoutMarks.set(device.deviceId, {
       mediaKey: np.mediaKey || "",
       title: np.title,
       startMs: Math.max(0, posMs - 300),
+      category,
     });
-    showBanner(`Blackout START marked at ${formatMs(posMs)}. Tap again when scene ends.`);
+    // Shield TV screen immediately while marking if Parent PIN is unlocked
+    if (state.parentToken) {
+      apiFetch("/api/devices/remote", {
+        method: "POST",
+        body: JSON.stringify({ deviceId: device.deviceId, type: "force_blackout", durationMs: 120000 }),
+      }).catch(() => {});
+    }
+    showBanner(`TV shielded & blackout START marked at ${formatMs(posMs)}. Tap "End & Save Blackout" when scene finishes.`);
     renderDevices();
     return;
   }
@@ -289,11 +302,11 @@ async function toggleLiveBlackoutMark(device) {
   const cue = {
     id: `manual_blk_${Date.now()}`,
     action: "both",
-    category: "immodesty",
+    category: existing.category || "immodesty",
     severity: "moderate",
     startMs: existing.startMs,
     endMs,
-    label: "Scene filtered",
+    label: `${CATEGORY_LABELS[existing.category] || "Scene"} filtered`,
     note: `Recorded live on ${device.deviceName}`,
     source: "manual",
     calibrated: true,
@@ -309,9 +322,42 @@ async function toggleLiveBlackoutMark(device) {
         cues: [cue],
       }),
     });
-    await sendRemoteCommand(device.deviceId, { type: "reload_filters" });
+    if (state.parentToken) {
+      await apiFetch("/api/devices/remote", {
+        method: "POST",
+        body: JSON.stringify({ deviceId: device.deviceId, type: "clear_force" }),
+      }).catch(() => {});
+      await sendRemoteCommand(device.deviceId, { type: "reload_filters" });
+    }
     showBanner(`Saved blackout+mute cue (${formatMs(cue.startMs)} – ${formatMs(cue.endMs)}) for "${existing.title}".`);
     renderDevices();
+    await loadLibrary();
+    await loadStats();
+  } catch (err) {
+    showBanner(err.message, true);
+  }
+}
+
+async function autoLoadSubtitlesForDevice(device) {
+  const np = device.nowPlaying || {};
+  if (!np.title) {
+    showBanner("Start playing a movie or show on the TV first.", true);
+    return;
+  }
+  showBanner(`Searching subtitles for "${np.title}"...`);
+  try {
+    const data = await apiFetch("/api/auto-fetch-subtitles", {
+      method: "POST",
+      body: JSON.stringify({
+        mediaKey: np.mediaKey || "",
+        title: np.title,
+        saveToDb: true,
+      }),
+    });
+    if (state.parentToken) {
+      await sendRemoteCommand(device.deviceId, { type: "reload_filters" });
+    }
+    showBanner(`Auto-loaded ${data.cueCount} mute cues via ${data.provider} for "${np.title}"!`);
     await loadLibrary();
     await loadStats();
   } catch (err) {
@@ -371,9 +417,6 @@ function renderDevices() {
     box.append(line1, line2);
     card.appendChild(box);
 
-    const strip = document.createElement("div");
-    strip.className = "remote-strip";
-
     const makeBtn = (label, cls, handler) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -384,13 +427,40 @@ function renderDevices() {
     };
 
     const isMarkingBlackout = state.liveBlackoutMarks.has(dev.deviceId);
+
+    // Couch One-Tap Marking Bar
+    const couchBar = document.createElement("div");
+    couchBar.className = "couch-bar";
+    const catSelect = document.createElement("select");
+    [["immodesty", "Immodesty"], ["violence", "Violence"], ["scary", "Scary"], ["substance", "Substance"]].forEach(([v, t]) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = t;
+      o.selected = state.couchCategory === v;
+      catSelect.appendChild(o);
+    });
+    catSelect.addEventListener("change", (ev) => { state.couchCategory = ev.target.value; });
+
+    couchBar.append(
+      catSelect,
+      makeBtn("Mark Swear (-1.2s)", "btn-secondary", () => quickRecordMuteNow(dev)),
+      makeBtn(
+        isMarkingBlackout ? "End & Save Blackout" : "Shield & Start Blackout",
+        isMarkingBlackout ? "btn-danger" : "btn-primary",
+        () => toggleLiveBlackoutMark(dev)
+      )
+    );
+    card.appendChild(couchBar);
+
+    const strip = document.createElement("div");
+    strip.className = "remote-strip";
     strip.append(
       makeBtn("-250ms", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "nudge_sync_offset", deltaMs: -250 })),
       makeBtn("+250ms", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "nudge_sync_offset", deltaMs: 250 })),
-      makeBtn("Mark Mute Now", "btn-secondary", () => quickRecordMuteNow(dev)),
-      makeBtn(isMarkingBlackout ? "End & Save Blackout" : "Start Blackout Mark", isMarkingBlackout ? "btn-danger" : "btn-secondary", () => toggleLiveBlackoutMark(dev)),
-      makeBtn("Blackout 5s", "btn-primary", () => sendRemoteCommand(dev.deviceId, { type: "force_blackout", durationMs: 5000 })),
-      makeBtn("Mute 5s", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "force_mute", durationMs: 5000 }))
+      makeBtn("Auto-Load Subtitles", "btn-secondary", () => autoLoadSubtitlesForDevice(dev)),
+      makeBtn("Blackout 5s", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "force_blackout", durationMs: 5000 })),
+      makeBtn("Mute 5s", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "force_mute", durationMs: 5000 })),
+      makeBtn("Clear", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "clear_force" }))
     );
 
     card.appendChild(strip);
@@ -714,6 +784,34 @@ function renderBuilderPreview() {
   });
 }
 
+async function handleAutoFetchSubtitles() {
+  const title = document.getElementById("builderTitle").value.trim();
+  if (!title) {
+    showBanner("Enter a Movie or Show Title first.", true);
+    return;
+  }
+  showBanner(`Searching subtitles for "${title}"...`);
+  try {
+    const data = await apiFetch("/api/auto-fetch-subtitles", {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        season: Number(document.getElementById("builderSeason").value) || 0,
+        episode: Number(document.getElementById("builderEpisode").value) || 0,
+        year: Number(document.getElementById("builderYear").value) || 0,
+        saveToDb: false,
+      }),
+    });
+    state.builderCues = data.cues || [];
+    document.getElementById("builderSummary").textContent =
+      `Fetched via ${data.provider} (${data.releaseName}) → scanned ${data.totalBlocks} lines, found ${state.builderCues.length} mute cues.`;
+    renderBuilderPreview();
+    showBanner(`Found ${state.builderCues.length} exact mute cues via ${data.provider}! Click "Save to Library" to store.`);
+  } catch (err) {
+    showBanner(err.message, true);
+  }
+}
+
 async function handleParseSubtitles() {
   const subtitleText = document.getElementById("subtitleTextInput").value.trim();
   if (!subtitleText) {
@@ -792,11 +890,25 @@ async function loadParentSettings() {
   try {
     const data = await apiFetch("/api/parent/settings");
     state.pinConfigured = data.pinConfigured;
+    state.subtitleProviders = data.subtitleProviders || state.subtitleProviders;
     state.settings = data.settings;
     renderParentSettings();
+    updateSubProviderBadge();
   } catch {
     // Wait for DB config
   }
+}
+
+function updateSubProviderBadge() {
+  const el = document.getElementById("subProviderStatus");
+  if (!el) return;
+  const p = state.subtitleProviders;
+  const names = [];
+  if (p.opensubtitlesConfigured) names.push("OpenSubtitles");
+  if (p.subdlConfigured) names.push("SubDL");
+  el.textContent = names.length
+    ? `Connected: ${names.join(" + ")}`
+    : "Add SUBDL_API_KEY or OPENSUBTITLES_API_KEY in Cloudflare Secrets to enable 1-click auto-lookup";
 }
 
 function renderParentSettings() {
@@ -811,9 +923,13 @@ function renderParentSettings() {
   document.getElementById("blackoutLeadInput").value = s.timing?.blackoutLeadMs ?? 400;
   document.getElementById("blackoutTrailInput").value = s.timing?.blackoutTrailMs ?? 300;
   document.getElementById("blackoutStyleSelect").value = s.blackoutStyle || "shield";
+  document.getElementById("autoSubtitleLookupCheck").checked = s.autoScan?.autoSubtitleLookupEnabled !== false;
   document.getElementById("autoCaptionsCheck").checked = Boolean(s.autoScan?.liveCaptionsEnabled);
   document.getElementById("autoWhisperCheck").checked = Boolean(s.autoScan?.audioWhisperEnabled);
   document.getElementById("autoVisionCheck").checked = Boolean(s.autoScan?.videoVisionEnabled);
+  document.getElementById("remoteMarkingEnabledCheck").checked = s.remoteMarking?.enabled !== false;
+  document.getElementById("remoteInstantBlackoutCheck").checked = s.remoteMarking?.instantBlackoutWhileMarking !== false;
+  document.getElementById("remoteDefaultCatSelect").value = s.remoteMarking?.defaultBlackoutCategory || "immodesty";
 
   const matrix = document.getElementById("categoryMatrix");
   matrix.textContent = "";
@@ -926,11 +1042,18 @@ async function handleSaveParentSettings() {
     },
     blackoutStyle: document.getElementById("blackoutStyleSelect").value,
     autoScan: {
+      autoSubtitleLookupEnabled: document.getElementById("autoSubtitleLookupCheck").checked,
       liveCaptionsEnabled: document.getElementById("autoCaptionsCheck").checked,
       audioWhisperEnabled: document.getElementById("autoWhisperCheck").checked,
       videoVisionEnabled: document.getElementById("autoVisionCheck").checked,
       visionIntervalSec: state.settings?.autoScan?.visionIntervalSec || 3,
       pauseUncalibratedWhileScanning: false,
+    },
+    remoteMarking: {
+      enabled: document.getElementById("remoteMarkingEnabledCheck").checked,
+      instantBlackoutWhileMarking: document.getElementById("remoteInstantBlackoutCheck").checked,
+      defaultBlackoutCategory: document.getElementById("remoteDefaultCatSelect").value,
+      defaultBlackoutAction: "both",
     },
     monitoredApps,
   };
@@ -1033,6 +1156,7 @@ function initEvents() {
     }
     showBanner(`Loaded "${file.name}" (${text.length.toLocaleString()} chars). Click "Scan Subtitles".`);
   });
+  document.getElementById("autoFetchSubsBtn")?.addEventListener("click", handleAutoFetchSubtitles);
   document.getElementById("parseSubtitlesBtn")?.addEventListener("click", handleParseSubtitles);
   document.getElementById("aiGenerateBtn")?.addEventListener("click", handleAiGenerate);
   document.getElementById("saveBuilderCuesBtn")?.addEventListener("click", handleSaveBuilderCues);

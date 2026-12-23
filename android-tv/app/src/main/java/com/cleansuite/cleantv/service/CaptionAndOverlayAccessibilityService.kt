@@ -1,6 +1,8 @@
 package com.cleansuite.cleantv.service
 
 import android.accessibilityservice.AccessibilityService
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -16,9 +18,72 @@ class CaptionAndOverlayAccessibilityService : AccessibilityService() {
     private var lastCaptionText: String = ""
     private var lastCaptionTimeMs: Long = 0L
 
+    // One-tap TV remote marking state (universal Mute button + optional Red/Blue keys)
+    private var lastMuteTapElapsedMs: Long = 0L
+    private var muteDownElapsedMs: Long = 0L
+    private var muteLongPressHandled: Boolean = false
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+    }
+
+    override fun onKeyEvent(event: KeyEvent?): Boolean {
+        if (event == null) return false
+        if (!CleanTvGuardService.isRemoteMarkingEnabled()) return false
+
+        when (event.keyCode) {
+            // Dedicated color buttons (Sony / TCL / Hisense / universal remotes)
+            KeyEvent.KEYCODE_PROG_BLUE -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    CleanTvGuardService.markMuteNowFromRemote()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_PROG_RED -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    CleanTvGuardService.toggleBlackoutMarkFromRemote()
+                }
+                return true
+            }
+            // Universal Mute button (works on Google TV, Chromecast, Onn, Fire TV remotes):
+            // - Single tap: passes through normally to mute/unmute TV
+            // - Double tap (<550ms): marks profanity mute cue & saves to D1
+            // - Hold (~750ms+): toggles Blackout Scene Start / End (and shields TV immediately)
+            KeyEvent.KEYCODE_VOLUME_MUTE -> {
+                val now = SystemClock.elapsedRealtime()
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    if (event.repeatCount == 0) {
+                        muteDownElapsedMs = now
+                        muteLongPressHandled = false
+                    } else if (!muteLongPressHandled && now - muteDownElapsedMs >= 750L) {
+                        muteLongPressHandled = true
+                        CleanTvGuardService.toggleBlackoutMarkFromRemote()
+                        return true
+                    }
+                    return false
+                }
+                if (event.action == KeyEvent.ACTION_UP) {
+                    val heldMs = now - muteDownElapsedMs
+                    if (muteLongPressHandled) {
+                        muteLongPressHandled = false
+                        return true
+                    }
+                    if (heldMs >= 750L) {
+                        CleanTvGuardService.toggleBlackoutMarkFromRemote()
+                        return true
+                    }
+                    if (now - lastMuteTapElapsedMs <= 550L) {
+                        lastMuteTapElapsedMs = 0L
+                        CleanTvGuardService.markMuteNowFromRemote()
+                    } else {
+                        lastMuteTapElapsedMs = now
+                    }
+                    return false
+                }
+            }
+        }
+        return false
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

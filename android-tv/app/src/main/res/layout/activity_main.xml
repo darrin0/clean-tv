@@ -259,6 +259,45 @@
                 android:textColor="#FFFFFF" />
         </LinearLayout>
 
+        <!-- One-Tap Quick Mark Strip -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnQuickMarkMute"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/tv_btn_bg"
+                android:focusable="true"
+                android:text="Mark Swear Mute Now"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
+
+            <Button
+                android:id="@+id/btnQuickMarkBlackout"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/tv_btn_bg"
+                android:focusable="true"
+                android:text="Start Blackout Mark"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="TV Remote Hotkeys (while watching any app): Double-press Mute = Save Swear Cue · Hold Mute (0.8s) = Shield &amp; Mark Blackout Start / End"
+            android:textColor="#FDBA74"
+            android:textSize="13sp" />
+
         <TextView
             android:id="@+id/tvPermissionSummary"
             android:layout_width="match_parent"

@@ -114,9 +114,16 @@ export const DEFAULT_PARENT_SETTINGS = {
   autoScan: {
     liveCaptionsEnabled: true,
     audioWhisperEnabled: true,
+    autoSubtitleLookupEnabled: true,
     videoVisionEnabled: false, // Non-DRM apps only (e.g. YouTube/Plex)
     visionIntervalSec: 3,
     pauseUncalibratedWhileScanning: false,
+  },
+  remoteMarking: {
+    enabled: true,
+    instantBlackoutWhileMarking: true,
+    defaultBlackoutCategory: "immodesty",
+    defaultBlackoutAction: "both",
   },
   monitoredApps: DEFAULT_MONITORED_APPS,
 };
@@ -168,11 +175,30 @@ export function sanitizeParentSettings(input) {
     audioWhisperEnabled: typeof incAuto.audioWhisperEnabled === "boolean"
       ? incAuto.audioWhisperEnabled
       : DEFAULT_PARENT_SETTINGS.autoScan.audioWhisperEnabled,
+    autoSubtitleLookupEnabled: typeof incAuto.autoSubtitleLookupEnabled === "boolean"
+      ? incAuto.autoSubtitleLookupEnabled
+      : DEFAULT_PARENT_SETTINGS.autoScan.autoSubtitleLookupEnabled,
     videoVisionEnabled: typeof incAuto.videoVisionEnabled === "boolean"
       ? incAuto.videoVisionEnabled
       : DEFAULT_PARENT_SETTINGS.autoScan.videoVisionEnabled,
     visionIntervalSec: clamp(incAuto.visionIntervalSec, 1, 10, DEFAULT_PARENT_SETTINGS.autoScan.visionIntervalSec),
     pauseUncalibratedWhileScanning: Boolean(incAuto.pauseUncalibratedWhileScanning),
+  };
+
+  const incRemote = src.remoteMarking && typeof src.remoteMarking === "object" ? src.remoteMarking : {};
+  const remoteMarking = {
+    enabled: typeof incRemote.enabled === "boolean"
+      ? incRemote.enabled
+      : DEFAULT_PARENT_SETTINGS.remoteMarking.enabled,
+    instantBlackoutWhileMarking: typeof incRemote.instantBlackoutWhileMarking === "boolean"
+      ? incRemote.instantBlackoutWhileMarking
+      : DEFAULT_PARENT_SETTINGS.remoteMarking.instantBlackoutWhileMarking,
+    defaultBlackoutCategory: VALID_CATEGORIES.has(incRemote.defaultBlackoutCategory)
+      ? incRemote.defaultBlackoutCategory
+      : DEFAULT_PARENT_SETTINGS.remoteMarking.defaultBlackoutCategory,
+    defaultBlackoutAction: VALID_ACTIONS.has(incRemote.defaultBlackoutAction)
+      ? incRemote.defaultBlackoutAction
+      : DEFAULT_PARENT_SETTINGS.remoteMarking.defaultBlackoutAction,
   };
 
   const blackoutStyle = src.blackoutStyle === "solid_black" ? "solid_black" : "shield";
@@ -203,6 +229,7 @@ export function sanitizeParentSettings(input) {
     timing,
     blackoutStyle,
     autoScan,
+    remoteMarking,
     monitoredApps,
   };
 }

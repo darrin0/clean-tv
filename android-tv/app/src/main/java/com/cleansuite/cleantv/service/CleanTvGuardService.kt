@@ -12,8 +12,11 @@ import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.cleansuite.cleantv.R
 import com.cleansuite.cleantv.engine.AudioAutoScanEngine
@@ -25,6 +28,7 @@ import com.cleansuite.cleantv.engine.ProfanityMatcher
 import com.cleansuite.cleantv.engine.VideoFrameScanner
 import com.cleansuite.cleantv.model.ActivePlaybackState
 import com.cleansuite.cleantv.model.FilterCue
+import com.cleansuite.cleantv.model.MediaKeyUtils
 import com.cleansuite.cleantv.model.RemoteCommand
 import com.cleansuite.cleantv.network.CleanTvApiClient
 import com.cleansuite.cleantv.ui.MainActivity
@@ -49,6 +53,7 @@ data class GuardUiSnapshot(
     val blackoutActive: Boolean = false,
     val muteActive: Boolean = false,
     val autoScanActive: Boolean = false,
+    val markingBlackout: Boolean = false,
     val statusText: String = "Armed"
 )
 
@@ -63,9 +68,14 @@ data class GuardUiSnapshot(
 class CleanTvGuardService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val apiClient = CleanTvApiClient()
     private val clock = PlaybackClock()
     private val filterEngine = FilterEngine()
+
+    @Volatile private var pendingBlackoutStartMs: Long = -1L
+    @Volatile private var pendingBlackoutMediaKey: String = ""
+    @Volatile private var pendingBlackoutTitle: String = ""
 
     private lateinit var audioMuteController: AudioMuteController
     private lateinit var blackoutManager: BlackoutOverlayManager
@@ -164,6 +174,12 @@ class CleanTvGuardService : Service() {
             ACTION_RESET_SYNC -> {
                 clock.syncOffsetMs = 0L
                 publishUiSnapshot()
+            }
+            ACTION_MARK_MUTE_NOW -> {
+                handleRemoteMarkMuteNow()
+            }
+            ACTION_TOGGLE_BLACKOUT_MARK -> {
+                handleRemoteToggleBlackoutMark()
             }
         }
         MediaMonitorNotificationService.instance?.refreshActiveSessions()
@@ -371,13 +387,14 @@ class CleanTvGuardService : Service() {
                 mediaKey = state.mediaKey,
                 title = state.title,
                 season = state.season,
-                episode = state.episode
+                episode = state.episode,
+                autoFetch = filterEngine.settings.autoScan.autoSubtitleLookupEnabled
             )
             if (currentPlayback.mediaKey != state.mediaKey) return@launch
             if (rec != null) {
                 filterEngine.cues = rec.cues
                 filterStatusText = when {
-                    rec.allAiVerified -> "AI Exact (${rec.cues.size} cues)"
+                    rec.allAiVerified -> "Synced (${rec.cues.size} cues)"
                     rec.calibrated -> "Synced (${rec.cues.size} cues)"
                     else -> "Active (${rec.cues.size} cues)"
                 }
@@ -391,6 +408,84 @@ class CleanTvGuardService : Service() {
             }
             publishUiSnapshot()
         }
+    }
+
+    private fun showTvToast(message: String) {
+        mainHandler.post {
+            Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    internal fun handleRemoteMarkMuteNow() {
+        val pb = currentPlayback
+        if (pb.mediaKey.isBlank() && pb.title.isBlank()) {
+            showTvToast("Clean TV: Start playing a movie or show first to mark a mute.")
+            return
+        }
+        val posMs = clock.currentPositionMs()
+        val startMs = (posMs - 1400L).coerceAtLeast(0L)
+        val endMs = posMs + 400L
+        val cue = FilterCue(
+            id = "manual_rem_${System.currentTimeMillis()}",
+            action = "mute",
+            category = "language",
+            severity = "moderate",
+            startMs = startMs,
+            endMs = endMs,
+            label = "Marked via TV remote",
+            note = "One-tap TV remote mark",
+            source = "manual",
+            calibrated = true
+        )
+        val key = pb.mediaKey.ifBlank { MediaKeyUtils.buildMediaKey(pb.title, pb.subtitle).first }
+        handleLearnedCues(key, listOf(cue))
+        showTvToast("Clean TV: Swear mute saved at ${MediaKeyUtils.formatTimestamp(startMs)}")
+    }
+
+    internal fun handleRemoteToggleBlackoutMark() {
+        val pb = currentPlayback
+        val posMs = clock.currentPositionMs()
+        val rm = filterEngine.settings.remoteMarking
+
+        if (pendingBlackoutStartMs < 0L) {
+            if (pb.mediaKey.isBlank() && pb.title.isBlank()) {
+                showTvToast("Clean TV: Start playing a movie or show first to mark a blackout.")
+                return
+            }
+            pendingBlackoutStartMs = (posMs - 300L).coerceAtLeast(0L)
+            pendingBlackoutMediaKey = pb.mediaKey.ifBlank { MediaKeyUtils.buildMediaKey(pb.title, pb.subtitle).first }
+            pendingBlackoutTitle = pb.title.ifBlank { pb.appName }
+            if (rm.instantBlackoutWhileMarking) {
+                filterEngine.triggerTemporaryBlackout(120000L, "Marking Scene — Hold Mute to End")
+            }
+            showTvToast("Clean TV: Blackout START marked (${MediaKeyUtils.formatTimestamp(pendingBlackoutStartMs)}). Hold Mute again when scene ends.")
+            publishUiSnapshot()
+            return
+        }
+
+        val startMs = pendingBlackoutStartMs
+        val key = pendingBlackoutMediaKey
+        pendingBlackoutStartMs = -1L
+        pendingBlackoutMediaKey = ""
+        pendingBlackoutTitle = ""
+
+        filterEngine.clearTemporaryOverrides()
+        val endMs = (posMs + 300L).coerceAtLeast(startMs + 1000L)
+        val cue = FilterCue(
+            id = "manual_rem_blk_${System.currentTimeMillis()}",
+            action = rm.defaultBlackoutAction,
+            category = rm.defaultBlackoutCategory,
+            severity = "moderate",
+            startMs = startMs,
+            endMs = endMs,
+            label = "Scene filtered",
+            note = "Marked via TV remote",
+            source = "manual",
+            calibrated = true
+        )
+        handleLearnedCues(key, listOf(cue))
+        showTvToast("Clean TV: Saved blackout (${MediaKeyUtils.formatTimestamp(startMs)} – ${MediaKeyUtils.formatTimestamp(endMs)})")
+        publishUiSnapshot()
     }
 
     internal fun handleLiveCaption(pkg: String, captionText: String) {
@@ -457,6 +552,7 @@ class CleanTvGuardService : Service() {
             blackoutActive = blackoutManager.isBlackoutShowing(),
             muteActive = audioMuteController.isMutedByGuard(),
             autoScanActive = audioAutoScan.isCapturing || videoFrameScanner.isRunning,
+            markingBlackout = pendingBlackoutStartMs >= 0L,
             statusText = filterStatusText
         )
     }
@@ -513,6 +609,8 @@ class CleanTvGuardService : Service() {
         const val ACTION_TEST_MUTE = "com.cleansuite.cleantv.ACTION_TEST_MUTE"
         const val ACTION_NUDGE_SYNC = "com.cleansuite.cleantv.ACTION_NUDGE_SYNC"
         const val ACTION_RESET_SYNC = "com.cleansuite.cleantv.ACTION_RESET_SYNC"
+        const val ACTION_MARK_MUTE_NOW = "com.cleansuite.cleantv.ACTION_MARK_MUTE_NOW"
+        const val ACTION_TOGGLE_BLACKOUT_MARK = "com.cleansuite.cleantv.ACTION_TOGGLE_BLACKOUT_MARK"
 
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
@@ -541,6 +639,18 @@ class CleanTvGuardService : Service() {
 
         fun onLiveCaptionText(pkg: String, text: String) {
             instance?.handleLiveCaption(pkg, text)
+        }
+
+        fun isRemoteMarkingEnabled(): Boolean {
+            return instance?.filterEngine?.settings?.remoteMarking?.enabled ?: true
+        }
+
+        fun markMuteNowFromRemote() {
+            instance?.handleRemoteMarkMuteNow()
+        }
+
+        fun toggleBlackoutMarkFromRemote() {
+            instance?.handleRemoteToggleBlackoutMark()
         }
     }
 }

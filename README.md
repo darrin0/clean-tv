@@ -40,6 +40,8 @@ Open **GitHub Desktop** → **File → Add Local Repository...** → choose `C:\
 5. Set Secrets in **Settings → Variables and Secrets**:
    - `PARENT_PIN` — Parent PIN to lock Parent Controls, TV pairing, and remote commands
    - `GEMINI_API_KEY` — *(Optional)* Google AI Studio key for AI scene/dialogue filter generation & non-DRM vision scanning
+   - `SUBDL_API_KEY` — *(Recommended, free at subdl.com/panel/api)* Enables automatic LRCLIB-style movie & TV subtitle lookup
+   - `OPENSUBTITLES_API_KEY` — *(Optional alternative/primary, free at opensubtitles.com)* Plus optional `OPENSUBTITLES_USERNAME` & `OPENSUBTITLES_PASSWORD` for higher daily quota
    - `SESSION_SECRET` — *(Optional)* Random string for signing parent sessions
 
 ### 3. Install the Android TV App (No Android Studio Needed!)
