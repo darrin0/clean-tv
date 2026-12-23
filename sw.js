@@ -1,9 +1,10 @@
-const CACHE_NAME = "clean-tv-v5";
+const CACHE_NAME = "clean-tv-v6";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
   "/styles.css",
   "/js/app.js",
+  "/js/audio-sync.js",
   "/manifest.json",
   "/icons/icon-192.png",
   "/icons/icon-512.png",

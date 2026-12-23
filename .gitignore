@@ -5,6 +5,7 @@ android-tv/.gradle/
 android-tv/build/
 android-tv/app/build/
 android-tv/local.properties
+android-tv/ci-debug.keystore
 *.iml
 .idea/
 .DS_Store

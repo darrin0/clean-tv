@@ -30,21 +30,20 @@ jobs:
       - name: Restore cached debug keystore
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: cleantv-debug-keystore-v1
+          path: android-tv/ci-debug.keystore
+          key: cleantv-ci-debug-keystore-v2
 
       - name: Ensure consistent debug keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          mkdir -p ~/.android
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             echo "Using persistent DEBUG_KEYSTORE_BASE64 secret..."
-            echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
-          elif [ ! -f ~/.android/debug.keystore ]; then
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > android-tv/ci-debug.keystore
+          elif [ ! -f android-tv/ci-debug.keystore ]; then
             echo "Generating new reusable debug keystore (cached for future runs)..."
             keytool -genkeypair -v \
-              -keystore ~/.android/debug.keystore \
+              -keystore android-tv/ci-debug.keystore \
               -storepass android \
               -alias androiddebugkey \
               -keypass android \

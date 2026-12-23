@@ -22,6 +22,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.cleansuite.cleantv.R
+import com.cleansuite.cleantv.engine.AudioActivityMonitor
 import com.cleansuite.cleantv.engine.AudioAutoScanEngine
 import com.cleansuite.cleantv.engine.AudioMuteController
 import com.cleansuite.cleantv.engine.BlackoutOverlayManager
@@ -85,6 +86,7 @@ class CleanTvGuardService : Service() {
     private lateinit var blackoutManager: BlackoutOverlayManager
     private lateinit var audioAutoScan: AudioAutoScanEngine
     private lateinit var videoFrameScanner: VideoFrameScanner
+    private lateinit var audioActivityMonitor: AudioActivityMonitor
 
     private var mediaProjection: MediaProjection? = null
     private var precisionLoopJob: Job? = null
@@ -96,6 +98,7 @@ class CleanTvGuardService : Service() {
     @Volatile private var isPaired: Boolean = false
     @Volatile private var currentPlayback: ActivePlaybackState = ActivePlaybackState()
     @Volatile private var manualOverrideActive: Boolean = false
+    @Volatile private var needsResyncFlag: Boolean = false
     @Volatile private var loadedMediaKey: String = ""
     @Volatile private var foregroundPkg: String = ""
     @Volatile private var lastRemoteKey: String = ""
@@ -131,6 +134,21 @@ class CleanTvGuardService : Service() {
                 handleLearnedCues(mediaKey, listOf(cue))
             }
         )
+
+        audioActivityMonitor = AudioActivityMonitor(applicationContext) { isMediaAudioActive ->
+            if (!manualOverrideActive) return@AudioActivityMonitor
+            val curPos = clock.currentPositionMs()
+            clock.sync(
+                positionMs = curPos,
+                speed = 1.0f,
+                isPlaying = isMediaAudioActive,
+                durationMs = currentPlayback.durationMs
+            )
+            if (isMediaAudioActive) {
+                needsResyncFlag = true
+            }
+        }
+        audioActivityMonitor.start()
 
         deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
             ?.takeIf { it.isNotBlank() }
@@ -364,7 +382,8 @@ class CleanTvGuardService : Service() {
                     muteActive = audioMuteController.isMutedByGuard(),
                     activeCueCount = filterEngine.cues.size,
                     filterStatus = filterStatusText,
-                    syncOffsetMs = clock.syncOffsetMs
+                    syncOffsetMs = clock.syncOffsetMs,
+                    needsResync = needsResyncFlag
                 )
                 if (hb != null) {
                     isPaired = hb.paired
@@ -402,6 +421,7 @@ class CleanTvGuardService : Service() {
                 val title = cmd.title.trim()
                 if (title.isBlank()) {
                     manualOverrideActive = false
+                    needsResyncFlag = false
                     loadedMediaKey = ""
                     filterEngine.cues = emptyList()
                     clock.reset()
@@ -411,6 +431,7 @@ class CleanTvGuardService : Service() {
                     val (key, s, e) = MediaKeyUtils.buildMediaKey(title, seHint)
                     val finalKey = key.ifBlank { "movie::${MediaKeyUtils.normalizeComparable(title)}" }
                     manualOverrideActive = true
+                    needsResyncFlag = false
                     val manualState = ActivePlaybackState(
                         appPackage = foregroundPkg.ifBlank { "manual" },
                         appName = currentPlayback.appName.ifBlank { "Manual Sync" },
@@ -720,6 +741,7 @@ class CleanTvGuardService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         stopAutoScanners()
+        audioActivityMonitor.stop()
         blackoutManager.release()
         audioMuteController.release()
         serviceScope.cancel()
@@ -788,6 +810,14 @@ class CleanTvGuardService : Service() {
 
         fun onRemoteKeyObserved(keyName: String) {
             instance?.lastRemoteKey = keyName
+        }
+
+        fun onPotentialSeekOrPauseKey() {
+            instance?.let { svc ->
+                if (svc.manualOverrideActive) {
+                    svc.needsResyncFlag = true
+                }
+            }
         }
 
         fun onAccessibilityTimeHint(pkg: String, timeMs: Long) {

@@ -11,14 +11,26 @@ android {
         applicationId = "com.cleansuite.cleantv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.2.2"
+        versionCode = 6
+        versionName = "1.2.3"
 
         buildConfigField(
             "String",
             "CLEAN_TV_API_BASE",
             "\"https://clean-tv.tvstandselect.workers.dev\""
         )
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            val ciKeystore = rootProject.file("ci-debug.keystore")
+            if (ciKeystore.exists()) {
+                storeFile = ciKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {

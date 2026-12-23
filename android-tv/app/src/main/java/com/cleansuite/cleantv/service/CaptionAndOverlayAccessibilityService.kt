@@ -35,6 +35,13 @@ class CaptionAndOverlayAccessibilityService : AccessibilityService() {
         if (event == null) return false
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             CleanTvGuardService.onRemoteKeyObserved(KeyEvent.keyCodeToString(event.keyCode))
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_REWIND,
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT -> CleanTvGuardService.onPotentialSeekOrPauseKey()
+            }
         }
         if (!CleanTvGuardService.isRemoteMarkingEnabled()) return false
 

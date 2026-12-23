@@ -26,6 +26,8 @@ import {
   fetchAngelFinFilter,
   searchAngelFinCatalog,
 } from "./angelfin.js";
+// Removable Audio Auto-Sync module (delete import + /api/audio-sync route to remove)
+import { handleAudioSyncRequest } from "./audio-sync.js";
 
 const MAX_JSON_BODY_BYTES = 262144;     // 256 KB (handles full movie cue lists)
 const MAX_SUBTITLE_BODY_BYTES = 1048576; // 1 MB (.srt / .vtt files)
@@ -73,7 +75,7 @@ function applySecurityHeaders(headers, request = null) {
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "no-referrer");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   if (request) {
     const origin = request.headers.get("Origin") || "";
     headers.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
@@ -1219,6 +1221,7 @@ async function handleDeviceHeartbeat(request, env) {
     activeCueCount: Math.max(0, Math.floor(Number(body?.activeCueCount) || 0)),
     filterStatus: String(body?.filterStatus || "Monitoring").slice(0, 80),
     syncOffsetMs: Math.round(Number(body?.syncOffsetMs) || Number(row.sync_offset_ms) || 0),
+    needsResync: Boolean(body?.needsResync),
     updatedAt: now,
   };
 
@@ -1372,6 +1375,14 @@ export default {
         }
         if (pathname === "/api/scan-audio-clip" && request.method === "POST") {
           return await handleScanAudioClip(request, env);
+        }
+        // Removable Audio Auto-Sync route
+        if (pathname === "/api/audio-sync" && request.method === "POST") {
+          return await handleAudioSyncRequest(request, env, {
+            readBoundedJson,
+            jsonResponse,
+            autoFetchAndStoreFilter,
+          });
         }
         if (pathname === "/api/scan-video-frame" && request.method === "POST") {
           return await handleScanVideoFrame(request, env);

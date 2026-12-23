@@ -2,6 +2,9 @@
 // Clean TV — Parent Dashboard & Live TV Companion Client
 // ============================================================================
 
+// Removable Room-Audio Auto-Sync module (delete import + init call to remove)
+import { initAudioSyncModule } from "./audio-sync.js";
+
 const CATEGORY_LABELS = {
   language: "Language",
   immodesty: "Immodesty",
@@ -201,11 +204,14 @@ async function loadStats() {
 
 // --- Tab 1: Live TV Companion ---
 
+let audioSyncController = null;
+
 async function loadDevices() {
   try {
     const data = await apiFetch("/api/devices");
     state.devices = Array.isArray(data.devices) ? data.devices : [];
     renderDevices();
+    audioSyncController?.onDevicesUpdated();
   } catch {
     renderDevices();
   }
@@ -1288,6 +1294,16 @@ if ("serviceWorker" in navigator) {
 initTabs();
 initEvents();
 updateParentLockUi();
+audioSyncController = initAudioSyncModule({
+  getDevices: () => state.devices,
+  apiFetch,
+  showBanner,
+  onSynced: () => {
+    loadDevices();
+    loadLibrary();
+    loadStats();
+  },
+});
 loadStats();
 loadDevices();
 loadLibrary();

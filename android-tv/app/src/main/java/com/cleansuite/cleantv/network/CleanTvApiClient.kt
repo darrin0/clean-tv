@@ -182,7 +182,8 @@ class CleanTvApiClient(
         muteActive: Boolean,
         activeCueCount: Int,
         filterStatus: String,
-        syncOffsetMs: Long
+        syncOffsetMs: Long,
+        needsResync: Boolean = false
     ): HeartbeatResponse? = withContext(Dispatchers.IO) {
         val payload = JSONObject().apply {
             put("deviceId", deviceId)
@@ -198,6 +199,7 @@ class CleanTvApiClient(
             put("activeCueCount", activeCueCount)
             put("filterStatus", filterStatus)
             put("syncOffsetMs", syncOffsetMs)
+            put("needsResync", needsResync)
         }
         val res = requestJson("POST", "/api/devices/heartbeat", payload, timeoutMs = 8000)
             ?: return@withContext null
