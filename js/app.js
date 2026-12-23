@@ -344,20 +344,22 @@ async function autoLoadSubtitlesForDevice(device) {
     showBanner("Start playing a movie or show on the TV first.", true);
     return;
   }
-  showBanner(`Searching subtitles for "${np.title}"...`);
+  showBanner(`Searching AngelFin & subtitles for "${np.title}"...`);
   try {
     const data = await apiFetch("/api/auto-fetch-subtitles", {
       method: "POST",
       body: JSON.stringify({
         mediaKey: np.mediaKey || "",
         title: np.title,
+        durationMs: Number(np.durationMs) || 0,
         saveToDb: true,
+        mode: "all",
       }),
     });
     if (state.parentToken) {
       await sendRemoteCommand(device.deviceId, { type: "reload_filters" });
     }
-    showBanner(`Auto-loaded ${data.cueCount} mute cues via ${data.provider} for "${np.title}"!`);
+    showBanner(`Auto-loaded ${data.cueCount} cues via ${data.provider} for "${np.title}"!`);
     await loadLibrary();
     await loadStats();
   } catch (err) {
@@ -457,7 +459,7 @@ function renderDevices() {
     strip.append(
       makeBtn("-250ms", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "nudge_sync_offset", deltaMs: -250 })),
       makeBtn("+250ms", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "nudge_sync_offset", deltaMs: 250 })),
-      makeBtn("Auto-Load Subtitles", "btn-secondary", () => autoLoadSubtitlesForDevice(dev)),
+      makeBtn("Auto-Load Filters", "btn-secondary", () => autoLoadSubtitlesForDevice(dev)),
       makeBtn("Blackout 5s", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "force_blackout", durationMs: 5000 })),
       makeBtn("Mute 5s", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "force_mute", durationMs: 5000 })),
       makeBtn("Clear", "btn-secondary", () => sendRemoteCommand(dev.deviceId, { type: "clear_force" }))
@@ -848,7 +850,7 @@ async function handleAutoFetchSubtitles() {
     showBanner("Enter a Movie or Show Title first.", true);
     return;
   }
-  showBanner(`Searching subtitles for "${title}"...`);
+  showBanner(`Searching AngelFin Community & Subtitles for "${title}"...`);
   try {
     const data = await apiFetch("/api/auto-fetch-subtitles", {
       method: "POST",
@@ -858,13 +860,16 @@ async function handleAutoFetchSubtitles() {
         episode: Number(document.getElementById("builderEpisode").value) || 0,
         year: Number(document.getElementById("builderYear").value) || 0,
         saveToDb: false,
+        mode: "all",
       }),
     });
     state.builderCues = data.cues || [];
+    const blackouts = state.builderCues.filter((c) => c.action === "blackout" || c.action === "both").length;
+    const mutes = state.builderCues.filter((c) => c.action === "mute" || c.action === "both").length;
     document.getElementById("builderSummary").textContent =
-      `Fetched via ${data.provider} (${data.releaseName}) → scanned ${data.totalBlocks} lines, found ${state.builderCues.length} mute cues.`;
+      `Fetched via ${data.provider} (${data.releaseName}) → ${blackouts} video blackouts, ${mutes} audio mutes (${state.builderCues.length} total cues).`;
     renderBuilderPreview();
-    showBanner(`Found ${state.builderCues.length} exact mute cues via ${data.provider}! Click "Save to Library" to store.`);
+    showBanner(`Found ${state.builderCues.length} cues via ${data.provider}! Click "Save to Library" to store.`);
   } catch (err) {
     showBanner(err.message, true);
   }
@@ -1004,12 +1009,10 @@ function updateSubProviderBadge() {
   const el = document.getElementById("subProviderStatus");
   if (!el) return;
   const p = state.subtitleProviders;
-  const names = [];
+  const names = ["AngelFin Community"];
   if (p.opensubtitlesConfigured) names.push("OpenSubtitles");
   if (p.subdlConfigured) names.push("SubDL");
-  el.textContent = names.length
-    ? `Connected: ${names.join(" + ")}`
-    : "Add SUBDL_API_KEY or OPENSUBTITLES_API_KEY in Cloudflare Secrets to enable 1-click auto-lookup";
+  el.textContent = `Connected: ${names.join(" + ")}`;
 }
 
 function renderParentSettings() {
@@ -1024,6 +1027,7 @@ function renderParentSettings() {
   document.getElementById("blackoutLeadInput").value = s.timing?.blackoutLeadMs ?? 400;
   document.getElementById("blackoutTrailInput").value = s.timing?.blackoutTrailMs ?? 300;
   document.getElementById("blackoutStyleSelect").value = s.blackoutStyle || "shield";
+  document.getElementById("autoAngelFinLookupCheck").checked = s.autoScan?.autoAngelFinLookupEnabled !== false;
   document.getElementById("autoSubtitleLookupCheck").checked = s.autoScan?.autoSubtitleLookupEnabled !== false;
   document.getElementById("autoCaptionsCheck").checked = Boolean(s.autoScan?.liveCaptionsEnabled);
   document.getElementById("autoWhisperCheck").checked = Boolean(s.autoScan?.audioWhisperEnabled);
@@ -1143,6 +1147,7 @@ async function handleSaveParentSettings() {
     },
     blackoutStyle: document.getElementById("blackoutStyleSelect").value,
     autoScan: {
+      autoAngelFinLookupEnabled: document.getElementById("autoAngelFinLookupCheck").checked,
       autoSubtitleLookupEnabled: document.getElementById("autoSubtitleLookupCheck").checked,
       liveCaptionsEnabled: document.getElementById("autoCaptionsCheck").checked,
       audioWhisperEnabled: document.getElementById("autoWhisperCheck").checked,

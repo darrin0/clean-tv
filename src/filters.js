@@ -112,9 +112,10 @@ export const DEFAULT_PARENT_SETTINGS = {
   },
   blackoutStyle: "shield", // "solid_black" | "shield" (shows minimal Clean TV label & countdown)
   autoScan: {
+    autoAngelFinLookupEnabled: true,
+    autoSubtitleLookupEnabled: true,
     liveCaptionsEnabled: true,
     audioWhisperEnabled: true,
-    autoSubtitleLookupEnabled: true,
     videoVisionEnabled: false, // Non-DRM apps only (e.g. YouTube/Plex)
     visionIntervalSec: 3,
     pauseUncalibratedWhileScanning: false,
@@ -169,6 +170,9 @@ export function sanitizeParentSettings(input) {
 
   const incAuto = src.autoScan && typeof src.autoScan === "object" ? src.autoScan : {};
   const autoScan = {
+    autoAngelFinLookupEnabled: typeof incAuto.autoAngelFinLookupEnabled === "boolean"
+      ? incAuto.autoAngelFinLookupEnabled
+      : DEFAULT_PARENT_SETTINGS.autoScan.autoAngelFinLookupEnabled,
     liveCaptionsEnabled: typeof incAuto.liveCaptionsEnabled === "boolean"
       ? incAuto.liveCaptionsEnabled
       : DEFAULT_PARENT_SETTINGS.autoScan.liveCaptionsEnabled,

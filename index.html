@@ -264,8 +264,8 @@
                 </div>
               </div>
               <div class="row-actions">
-                <button type="button" class="btn btn-primary" id="autoFetchSubsBtn">Auto-Find Subtitles (1-Click)</button>
-                <span class="muted-note" id="subProviderStatus">Checking subtitle API...</span>
+                <button type="button" class="btn btn-primary" id="autoFetchSubsBtn">Auto-Find Filters (AngelFin + SubDL)</button>
+                <span class="muted-note" id="subProviderStatus">AngelFin Community Active</span>
               </div>
               <div class="divider"></div>
               <div class="field">
@@ -398,8 +398,12 @@
               <div class="divider"></div>
               <h3 class="sub-heading">Automatic Detection Engines (Android TV)</h3>
               <label class="switch-row">
+                <input type="checkbox" id="autoAngelFinLookupCheck" />
+                <span><strong>AngelFin Community Registry (Video Blackouts + Mutes):</strong> Automatically pulls approved CC-BY-4.0 movie &amp; TV episode filter timelines from <code>angelfin.media</code> (1,770+ titles, no key required).</span>
+              </label>
+              <label class="switch-row">
                 <input type="checkbox" id="autoSubtitleLookupCheck" />
-                <span><strong>Auto-Subtitle Lookup (OpenSubtitles / SubDL):</strong> Automatically fetches English subtitles when a new movie/episode starts playing on TV and generates exact mute cues (like LRCLIB on Clean Music).</span>
+                <span><strong>Auto-Subtitle Lookup (SubDL / OpenSubtitles):</strong> Automatically fetches English subtitles for profanity mutes when a title isn't covered by AngelFin.</span>
               </label>
               <label class="switch-row">
                 <input type="checkbox" id="autoCaptionsCheck" />

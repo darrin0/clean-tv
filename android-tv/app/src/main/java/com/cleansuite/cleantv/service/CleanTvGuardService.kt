@@ -463,6 +463,8 @@ class CleanTvGuardService : Service() {
                 title = state.title,
                 season = state.season,
                 episode = state.episode,
+                seriesName = state.subtitle,
+                durationMs = state.durationMs,
                 autoFetch = filterEngine.settings.autoScan.autoSubtitleLookupEnabled
             )
             if (currentPlayback.mediaKey != state.mediaKey) return@launch
