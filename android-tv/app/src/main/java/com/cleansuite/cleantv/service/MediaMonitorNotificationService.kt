@@ -47,7 +47,8 @@ class MediaMonitorNotificationService : NotificationListenerService() {
     }
 
     fun refreshActiveSessions() {
-        val mgr = sessionManager ?: return
+        val mgr = sessionManager ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager) ?: return
+        sessionManager = mgr
         val component = ComponentName(this, MediaMonitorNotificationService::class.java)
         try {
             mgr.removeOnActiveSessionsChangedListener(sessionsChangedListener)
@@ -56,6 +57,19 @@ class MediaMonitorNotificationService : NotificationListenerService() {
             attachControllers(active)
         } catch (_: SecurityException) {
             // Notification access not yet granted
+        }
+    }
+
+    fun pollActiveSessions() {
+        val mgr = sessionManager ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager) ?: return
+        sessionManager = mgr
+        val component = ComponentName(this, MediaMonitorNotificationService::class.java)
+        try {
+            val active = mgr.getActiveSessions(component)
+            if (active.isNotEmpty()) {
+                publishBestSession(active)
+            }
+        } catch (_: SecurityException) {
         }
     }
 

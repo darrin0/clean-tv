@@ -1158,6 +1158,7 @@ async function handleDeviceRemoteCommand(request, env) {
     "force_mute",
     "clear_force",
     "reload_filters",
+    "set_manual_media",
   ]);
   if (!allowedTypes.has(type)) {
     return jsonResponse({ ok: false, error: "Unsupported remote command" }, 400, request);
@@ -1180,6 +1181,10 @@ async function handleDeviceRemoteCommand(request, env) {
     type,
     valueMs: nextOffset,
     durationMs: Math.min(180000, Math.max(1000, Math.round(Number(body?.durationMs) || 5000))),
+    title: String(body?.title || "").trim().slice(0, 160),
+    season: Math.max(0, Math.min(99, Math.floor(Number(body?.season) || 0))),
+    episode: Math.max(0, Math.min(999, Math.floor(Number(body?.episode) || 0))),
+    positionMs: Math.max(0, Math.round(Number(body?.positionMs) || 0)),
     createdAt: Date.now(),
   };
 

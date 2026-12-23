@@ -81,9 +81,9 @@
             <div class="divider"></div>
             <h3 class="sub-heading">One-Tap TV Remote Marking (While Watching)</h3>
             <ol class="info-list">
-              <li><strong>Double-Press TV Remote Mute:</strong> Marks a profanity mute cue at the current timestamp and saves it to D1 automatically.</li>
-              <li><strong>Hold TV Remote Mute (~0.8s):</strong> Immediately shields the TV screen &amp; marks a Blackout Scene START; hold again when the scene ends to save &amp; resume!</li>
-              <li><strong>Color Remote Buttons (if available):</strong> Blue = Mark Mute Now, Red = Start/End Blackout Scene.</li>
+              <li><strong>CH+ (or Blue / Double-Press Mute):</strong> Marks a profanity mute cue &amp; saves it straight to D1. *(Recommended on TCL/Google TV remotes where Mute uses TV IR!)*</li>
+              <li><strong>CH- (or Red / Hold Mute ~0.8s):</strong> Immediately shields the TV screen &amp; marks a Blackout Scene START; press again when the scene ends to save &amp; resume!</li>
+              <li><strong>Apps That Hide Movie Title (like Amazon Prime Video):</strong> Use the <strong>Set Now Watching</strong> box on your TV card to sync the movie title &amp; timestamp once — Clean TV handles the rest automatically!</li>
               <li><strong>Auto-Subtitle Lookup:</strong> Add a free <code>SUBDL_API_KEY</code> or <code>OPENSUBTITLES_API_KEY</code> secret in Cloudflare so new movies auto-load mute cues like LRCLIB on Clean Music.</li>
             </ol>
           </div>
@@ -409,7 +409,7 @@
               <h3 class="sub-heading">One-Tap TV Remote Marking</h3>
               <label class="switch-row">
                 <input type="checkbox" id="remoteMarkingEnabledCheck" />
-                <span><strong>Enable TV Remote Hotkeys:</strong> Double-press Remote Mute to mark profanity; hold Remote Mute (~0.8s) to mark Blackout Scene Start/End (plus Red/Blue remote buttons).</span>
+                <span><strong>Enable TV Remote Hotkeys:</strong> CH+ (or Blue / Double-Press Mute) = Mark Profanity; CH- (or Red / Hold Mute) = Shield &amp; Mark Blackout Start/End.</span>
               </label>
               <label class="switch-row">
                 <input type="checkbox" id="remoteInstantBlackoutCheck" />

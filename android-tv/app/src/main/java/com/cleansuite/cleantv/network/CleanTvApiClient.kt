@@ -205,7 +205,11 @@ class CleanTvApiClient(
                 id = cmdObj.optString("id", ""),
                 type = cmdObj.optString("type", ""),
                 valueMs = cmdObj.optLong("valueMs", 0L),
-                durationMs = cmdObj.optLong("durationMs", 5000L)
+                durationMs = cmdObj.optLong("durationMs", 5000L),
+                title = cmdObj.optString("title", ""),
+                season = cmdObj.optInt("season", 0),
+                episode = cmdObj.optInt("episode", 0),
+                positionMs = cmdObj.optLong("positionMs", 0L)
             )
         } else null
 

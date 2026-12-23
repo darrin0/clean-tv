@@ -464,6 +464,43 @@ function renderDevices() {
     );
 
     card.appendChild(strip);
+
+    // Manual "Set Now Watching" Sync Row (for apps like Amazon Prime Video that hide MediaSession)
+    const syncForm = document.createElement("form");
+    syncForm.className = "couch-bar";
+    syncForm.style.marginTop = "8px";
+    syncForm.style.marginBottom = "0";
+
+    const titleIn = document.createElement("input");
+    titleIn.type = "text";
+    titleIn.placeholder = "Movie/Show title (for Prime Video)";
+    titleIn.style.flex = "2";
+    titleIn.style.minWidth = "160px";
+
+    const timeIn = document.createElement("input");
+    timeIn.type = "text";
+    timeIn.placeholder = "Time (e.g. 0:00:00)";
+    timeIn.value = "0:00:00";
+    timeIn.style.width = "105px";
+
+    const syncBtn = document.createElement("button");
+    syncBtn.type = "submit";
+    syncBtn.className = "btn btn-sm btn-secondary";
+    syncBtn.textContent = "Sync Movie";
+
+    syncForm.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const title = titleIn.value.trim();
+      const posMs = parseTimeStringToMs(timeIn.value) ?? 0;
+      sendRemoteCommand(dev.deviceId, {
+        type: "set_manual_media",
+        title,
+        positionMs: posMs,
+      });
+    });
+
+    syncForm.append(titleIn, timeIn, syncBtn);
+    card.appendChild(syncForm);
     container.appendChild(card);
   }
 }

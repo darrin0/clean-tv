@@ -54,6 +54,7 @@ data class GuardUiSnapshot(
     val muteActive: Boolean = false,
     val autoScanActive: Boolean = false,
     val markingBlackout: Boolean = false,
+    val lastRemoteKey: String = "",
     val statusText: String = "Armed"
 )
 
@@ -91,8 +92,10 @@ class CleanTvGuardService : Service() {
     @Volatile private var pairingCode: String = ""
     @Volatile private var isPaired: Boolean = false
     @Volatile private var currentPlayback: ActivePlaybackState = ActivePlaybackState()
+    @Volatile private var manualOverrideActive: Boolean = false
     @Volatile private var loadedMediaKey: String = ""
     @Volatile private var foregroundPkg: String = ""
+    @Volatile private var lastRemoteKey: String = ""
     @Volatile private var filterStatusText: String = "Monitoring"
     @Volatile private var lastLoggedCueId: String = ""
 
@@ -286,6 +289,10 @@ class CleanTvGuardService : Service() {
                 if (tickCounter % 12 == 0) {
                     publishUiSnapshot()
                 }
+                if (tickCounter % 75 == 0) {
+                    // Poll active MediaSessions every ~3s in case Prime Video / streaming app updated silently
+                    MediaMonitorNotificationService.instance?.pollActiveSessions()
+                }
                 delay(40L)
             }
         }
@@ -351,10 +358,62 @@ class CleanTvGuardService : Service() {
                     loadFiltersForPlayback(pb)
                 }
             }
+            "set_manual_media" -> {
+                val title = cmd.title.trim()
+                if (title.isBlank()) {
+                    manualOverrideActive = false
+                    loadedMediaKey = ""
+                    filterEngine.cues = emptyList()
+                    clock.reset()
+                    showTvToast("Clean TV: Returned to automatic app detection.")
+                } else {
+                    val seHint = if (cmd.season > 0 || cmd.episode > 0) "S${cmd.season}E${cmd.episode}" else ""
+                    val (key, s, e) = MediaKeyUtils.buildMediaKey(title, seHint)
+                    val finalKey = key.ifBlank { "movie::${MediaKeyUtils.normalizeComparable(title)}" }
+                    manualOverrideActive = true
+                    val manualState = ActivePlaybackState(
+                        appPackage = foregroundPkg.ifBlank { "manual" },
+                        appName = currentPlayback.appName.ifBlank { "Manual Sync" },
+                        title = title,
+                        subtitle = seHint,
+                        mediaKey = finalKey,
+                        season = if (cmd.season > 0) cmd.season else s,
+                        episode = if (cmd.episode > 0) cmd.episode else e,
+                        positionMs = cmd.positionMs.coerceAtLeast(0L),
+                        durationMs = 0L,
+                        playbackSpeed = 1.0f,
+                        isPlaying = true,
+                        positionUpdateElapsedMs = android.os.SystemClock.elapsedRealtime()
+                    )
+                    applyPlaybackState(manualState)
+                    showTvToast("Clean TV: Synced \"$title\" at ${MediaKeyUtils.formatTimestamp(cmd.positionMs)}")
+                }
+            }
         }
     }
 
     internal fun handlePlaybackUpdate(state: ActivePlaybackState) {
+        // Keep manual "Now Watching" sync active if Prime Video / streaming app reports empty MediaSession
+        if (manualOverrideActive && state.title.isBlank()) {
+            // If the app at least reports a valid playback state/position, keep syncing pause/play & position!
+            if (state.appPackage.isNotBlank() && state.positionMs > 0L) {
+                clock.sync(
+                    positionMs = state.positionMs,
+                    speed = state.playbackSpeed,
+                    isPlaying = state.isPlaying,
+                    durationMs = state.durationMs,
+                    updateElapsedRealtimeMs = state.positionUpdateElapsedMs
+                )
+            }
+            return
+        }
+        if (state.title.isNotBlank()) {
+            manualOverrideActive = false
+        }
+        applyPlaybackState(state)
+    }
+
+    private fun applyPlaybackState(state: ActivePlaybackState) {
         currentPlayback = state
         clock.sync(
             positionMs = state.positionMs,
@@ -377,6 +436,22 @@ class CleanTvGuardService : Service() {
             videoFrameScanner.setCurrentMedia(state.mediaKey)
         }
         publishUiSnapshot()
+    }
+
+    internal fun handleAccessibilityTimeHint(pkg: String, timeMs: Long) {
+        // When Prime Video or another app hides MediaSession position, sync our clock from its on-screen timer
+        val pb = currentPlayback
+        val needsHint = (manualOverrideActive || pb.positionMs == 0L) &&
+            (pb.appPackage.isBlank() || pb.appPackage == pkg || pb.appPackage == "manual")
+        if (needsHint && timeMs > 0L) {
+            clock.sync(
+                positionMs = timeMs,
+                speed = 1.0f,
+                isPlaying = true,
+                durationMs = pb.durationMs,
+                updateElapsedRealtimeMs = android.os.SystemClock.elapsedRealtime()
+            )
+        }
     }
 
     private fun loadFiltersForPlayback(state: ActivePlaybackState) {
@@ -417,9 +492,12 @@ class CleanTvGuardService : Service() {
     }
 
     internal fun handleRemoteMarkMuteNow() {
+        // Always apply immediate protective mute feedback
+        filterEngine.triggerTemporaryMute(1500L, "Marked via TV Remote")
+
         val pb = currentPlayback
         if (pb.mediaKey.isBlank() && pb.title.isBlank()) {
-            showTvToast("Clean TV: Start playing a movie or show first to mark a mute.")
+            showTvToast("Clean TV: Muted 1.5s. This app hides its title — use 'Set Now Watching' on Clean TV web dashboard to save cues.")
             return
         }
         val posMs = clock.currentPositionMs()
@@ -448,17 +526,19 @@ class CleanTvGuardService : Service() {
         val rm = filterEngine.settings.remoteMarking
 
         if (pendingBlackoutStartMs < 0L) {
-            if (pb.mediaKey.isBlank() && pb.title.isBlank()) {
-                showTvToast("Clean TV: Start playing a movie or show first to mark a blackout.")
-                return
-            }
             pendingBlackoutStartMs = (posMs - 300L).coerceAtLeast(0L)
             pendingBlackoutMediaKey = pb.mediaKey.ifBlank { MediaKeyUtils.buildMediaKey(pb.title, pb.subtitle).first }
             pendingBlackoutTitle = pb.title.ifBlank { pb.appName }
+
+            // Always shield the TV immediately — even on apps like Prime Video that hide their title!
             if (rm.instantBlackoutWhileMarking) {
-                filterEngine.triggerTemporaryBlackout(120000L, "Marking Scene — Hold Mute to End")
+                filterEngine.triggerTemporaryBlackout(120000L, "Scene Shielded — Press CH- or Hold Mute to Resume")
             }
-            showTvToast("Clean TV: Blackout START marked (${MediaKeyUtils.formatTimestamp(pendingBlackoutStartMs)}). Hold Mute again when scene ends.")
+            if (pendingBlackoutMediaKey.isBlank()) {
+                showTvToast("Clean TV: Screen shielded! Press CH- / Hold Mute again to resume (set 'Now Watching' in dashboard to save timestamps).")
+            } else {
+                showTvToast("Clean TV: Blackout START marked (${MediaKeyUtils.formatTimestamp(pendingBlackoutStartMs)}). Press again when scene ends.")
+            }
             publishUiSnapshot()
             return
         }
@@ -470,21 +550,25 @@ class CleanTvGuardService : Service() {
         pendingBlackoutTitle = ""
 
         filterEngine.clearTemporaryOverrides()
-        val endMs = (posMs + 300L).coerceAtLeast(startMs + 1000L)
-        val cue = FilterCue(
-            id = "manual_rem_blk_${System.currentTimeMillis()}",
-            action = rm.defaultBlackoutAction,
-            category = rm.defaultBlackoutCategory,
-            severity = "moderate",
-            startMs = startMs,
-            endMs = endMs,
-            label = "Scene filtered",
-            note = "Marked via TV remote",
-            source = "manual",
-            calibrated = true
-        )
-        handleLearnedCues(key, listOf(cue))
-        showTvToast("Clean TV: Saved blackout (${MediaKeyUtils.formatTimestamp(startMs)} – ${MediaKeyUtils.formatTimestamp(endMs)})")
+        if (key.isNotBlank()) {
+            val endMs = (posMs + 300L).coerceAtLeast(startMs + 1000L)
+            val cue = FilterCue(
+                id = "manual_rem_blk_${System.currentTimeMillis()}",
+                action = rm.defaultBlackoutAction,
+                category = rm.defaultBlackoutCategory,
+                severity = "moderate",
+                startMs = startMs,
+                endMs = endMs,
+                label = "Scene filtered",
+                note = "Marked via TV remote",
+                source = "manual",
+                calibrated = true
+            )
+            handleLearnedCues(key, listOf(cue))
+            showTvToast("Clean TV: Saved blackout (${MediaKeyUtils.formatTimestamp(startMs)} – ${MediaKeyUtils.formatTimestamp(endMs)})")
+        } else {
+            showTvToast("Clean TV: Blackout shield cleared.")
+        }
         publishUiSnapshot()
     }
 
@@ -553,6 +637,7 @@ class CleanTvGuardService : Service() {
             muteActive = audioMuteController.isMutedByGuard(),
             autoScanActive = audioAutoScan.isCapturing || videoFrameScanner.isRunning,
             markingBlackout = pendingBlackoutStartMs >= 0L,
+            lastRemoteKey = lastRemoteKey,
             statusText = filterStatusText
         )
     }
@@ -635,6 +720,14 @@ class CleanTvGuardService : Service() {
 
         fun onForegroundPackageChanged(pkg: String) {
             instance?.foregroundPkg = pkg
+        }
+
+        fun onRemoteKeyObserved(keyName: String) {
+            instance?.lastRemoteKey = keyName
+        }
+
+        fun onAccessibilityTimeHint(pkg: String, timeMs: Long) {
+            instance?.handleAccessibilityTimeHint(pkg, timeMs)
         }
 
         fun onLiveCaptionText(pkg: String, text: String) {

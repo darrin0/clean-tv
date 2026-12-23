@@ -247,7 +247,11 @@ data class RemoteCommand(
     val id: String,
     val type: String,
     val valueMs: Long,
-    val durationMs: Long
+    val durationMs: Long,
+    val title: String = "",
+    val season: Int = 0,
+    val episode: Int = 0,
+    val positionMs: Long = 0L
 )
 
 object MediaKeyUtils {

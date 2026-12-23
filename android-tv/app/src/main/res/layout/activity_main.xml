@@ -294,7 +294,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="TV Remote Hotkeys (while watching any app): Double-press Mute = Save Swear Cue · Hold Mute (0.8s) = Shield &amp; Mark Blackout Start / End"
+            android:text="TV Remote Hotkeys (in Prime/Netflix/YouTube/Disney+): CH+ (or Blue / Double-Mute) = Save Swear Cue · CH- (or Red / Hold Mute) = Shield &amp; Mark Blackout Start / End"
             android:textColor="#FDBA74"
             android:textSize="13sp" />
 

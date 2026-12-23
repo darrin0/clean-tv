@@ -248,9 +248,10 @@ class MainActivity : AppCompatActivity() {
         val accOk = CaptionAndOverlayAccessibilityService.instance != null
         val overlayOk = Settings.canDrawOverlays(this)
 
+        val lastKeyInfo = if (snap.lastRemoteKey.isNotBlank()) " · Last Key: ${snap.lastRemoteKey}" else ""
         tvPermissionSummary.text =
             "Permissions → Media Access: ${if (mediaOk) "OK" else "Enable"} · " +
                 "Captions & Blackout Overlay: ${if (accOk) "OK" else "Enable"} · " +
-                "Draw Over Apps: ${if (overlayOk) "OK" else "Enable"}"
+                "Draw Over Apps: ${if (overlayOk) "OK" else "Enable"}$lastKeyInfo"
     }
 }
