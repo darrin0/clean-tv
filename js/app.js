@@ -1314,10 +1314,136 @@ function initEvents() {
   document.getElementById("refreshAuditBtn")?.addEventListener("click", loadAuditLog);
 }
 
+function initPwaInstall() {
+  const banner = document.getElementById("installBanner");
+  const textEl = document.getElementById("installBannerText");
+  const bannerBtn = document.getElementById("installBannerBtn");
+  const dismissBtn = document.getElementById("dismissInstallBannerBtn");
+  const headerBtn = document.getElementById("installAppBtn");
+  if (!banner || !textEl || !bannerBtn || !dismissBtn) return;
+
+  let deferredPrompt = window.__cleanInstallPrompt || null;
+  const isStandalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+  const isAndroid = /Android/i.test(navigator.userAgent || "");
+  const requestedInstall = new URLSearchParams(window.location.search).get("install") === "1";
+
+  const buildChromeIntentUrl = () => {
+    const target = `${window.location.origin}/?install=1`;
+    const hostAndPath = `${window.location.host}/?install=1`;
+    return `intent://${hostAndPath}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(target)};end`;
+  };
+
+  const getInstallHint = () => {
+    const ua = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+      return 'To install Clean TV on iPhone/iPad: tap Share (↑) in Safari, then tap "Add to Home Screen".';
+    }
+    if (isAndroid) {
+      return 'To install Clean TV: tap the menu (⋮) → "Install app". If opened from Clean Studio app, tap "Open in Chrome" first.';
+    }
+    return 'To install Clean TV: click the Install icon in your browser address bar, or open menu (⋮) → "Install Clean TV".';
+  };
+
+  const showInstallBanner = (canPrompt) => {
+    if (isStandalone) return;
+    if (canPrompt && deferredPrompt) {
+      textEl.textContent = "Install Clean TV to your home screen for standalone app mode.";
+      bannerBtn.textContent = "Install Now";
+      bannerBtn.dataset.mode = "prompt";
+      bannerBtn.classList.remove("hidden");
+    } else if (isAndroid) {
+      textEl.textContent = getInstallHint();
+      bannerBtn.textContent = "Open in Chrome";
+      bannerBtn.dataset.mode = "chrome";
+      bannerBtn.classList.remove("hidden");
+    } else {
+      textEl.textContent = getInstallHint();
+      bannerBtn.classList.add("hidden");
+    }
+    banner.classList.remove("hidden");
+  };
+
+  if (headerBtn && !isStandalone) {
+    headerBtn.classList.remove("hidden");
+  }
+
+  const handleReady = () => {
+    if (window.__cleanInstallPrompt) deferredPrompt = window.__cleanInstallPrompt;
+    if (deferredPrompt && (requestedInstall || !banner.classList.contains("hidden"))) {
+      showInstallBanner(true);
+    }
+  };
+
+  window.addEventListener("clean-install-ready", handleReady);
+  window.addEventListener("beforeinstallprompt", (ev) => {
+    ev.preventDefault();
+    deferredPrompt = ev;
+    window.__cleanInstallPrompt = ev;
+    handleReady();
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredPrompt = null;
+    window.__cleanInstallPrompt = null;
+    banner.classList.add("hidden");
+    if (headerBtn) headerBtn.classList.add("hidden");
+  });
+
+  const triggerInstall = async () => {
+    if (bannerBtn.dataset.mode === "chrome" && !deferredPrompt && isAndroid) {
+      window.location.href = buildChromeIntentUrl();
+      return;
+    }
+    if (!deferredPrompt) {
+      showInstallBanner(false);
+      return;
+    }
+    const ev = deferredPrompt;
+    deferredPrompt = null;
+    window.__cleanInstallPrompt = null;
+    ev.prompt();
+    try {
+      const choice = await ev.userChoice;
+      if (choice?.outcome === "accepted") {
+        banner.classList.add("hidden");
+        if (headerBtn) headerBtn.classList.add("hidden");
+        return;
+      }
+    } catch {}
+    showInstallBanner(false);
+  };
+
+  bannerBtn.addEventListener("click", triggerInstall);
+  if (headerBtn) headerBtn.addEventListener("click", triggerInstall);
+  dismissBtn.addEventListener("click", () => banner.classList.add("hidden"));
+
+  if (requestedInstall && !isStandalone) {
+    if (deferredPrompt) {
+      showInstallBanner(true);
+    } else {
+      setTimeout(() => {
+        if (banner.classList.contains("hidden")) {
+          showInstallBanner(Boolean(deferredPrompt));
+        }
+      }, 1500);
+    }
+  }
+}
+
 if ("serviceWorker" in navigator) {
+  let swReloading = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController && !swReloading) {
+      swReloading = true;
+      window.location.reload();
+    }
+  });
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 
+initPwaInstall();
 initTabs();
 initEvents();
 updateParentLockUi();

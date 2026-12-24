@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="stylesheet" href="/styles.css" />
+  <script src="/js/install-hook.js"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -25,13 +26,22 @@
       </div>
       <div class="header-actions">
         <span class="stats-pill" id="statsPill">Loading library...</span>
+        <button type="button" class="btn btn-secondary hidden" id="installAppBtn">Install App</button>
         <button type="button" class="btn btn-secondary" id="parentLockBtn">Parent Lock</button>
-        <a class="btn btn-suite" href="https://clean-suite.tvstandselect.workers.dev" title="Back to Clean Suite Hub">
+        <a class="btn btn-suite" href="https://clean-suite.tvstandselect.workers.dev" title="Back to Clean Studio Hub">
           <img class="brand-logo mini-logo" src="/icons/logo-suite.png" alt="" aria-hidden="true" width="20" height="20" />
-          Clean Suite
+          Clean Studio
         </a>
       </div>
     </header>
+
+    <div class="install-banner hidden" id="installBanner" role="region" aria-label="Install Clean TV">
+      <span id="installBannerText">Install Clean TV to your home screen for standalone app mode.</span>
+      <div class="install-banner-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="installBannerBtn">Install Now</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="dismissInstallBannerBtn">Dismiss</button>
+      </div>
+    </div>
 
     <div class="status-banner hidden" id="statusBanner" role="status" aria-live="polite"></div>
 
