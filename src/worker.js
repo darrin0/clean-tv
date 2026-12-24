@@ -28,6 +28,7 @@ import {
 } from "./angelfin.js";
 // Removable Audio Auto-Sync module (delete import + /api/audio-sync route to remove)
 import { handleAudioSyncRequest } from "./audio-sync.js";
+import { submitStudioBugReport } from "./studio-lib.js";
 
 const MAX_JSON_BODY_BYTES = 262144;     // 256 KB (handles full movie cue lists)
 const MAX_SUBTITLE_BODY_BYTES = 1048576; // 1 MB (.srt / .vtt files)
@@ -1397,6 +1398,11 @@ export default {
           return await handleScanAudioClip(request, env);
         }
         // Removable Audio Auto-Sync route
+        if (pathname === "/api/bug-report" && request.method === "POST") {
+          const body = await readBoundedJson(request, 16384);
+          const result = await submitStudioBugReport(request, env, body, "tv");
+          return jsonResponse(result, result.ok ? 201 : result.status || 400, request);
+        }
         if (pathname === "/api/audio-sync" && request.method === "POST") {
           return await handleAudioSyncRequest(request, env, {
             readBoundedJson,

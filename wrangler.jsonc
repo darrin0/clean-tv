@@ -30,6 +30,11 @@
       "binding": "DB",
       "database_name": "clean-tv-db",
       "database_id": "d647dbdd-922c-49bd-92ad-1924ff308c34"
+    },
+    {
+      "binding": "STUDIO_DB",
+      "database_name": "clean-studio-db",
+      "database_id": "e1f8e240-e6eb-4025-a2aa-89fe59c51124"
     }
   ]
 }
