@@ -1329,19 +1329,13 @@ function initPwaInstall() {
   const isAndroid = /Android/i.test(navigator.userAgent || "");
   const requestedInstall = new URLSearchParams(window.location.search).get("install") === "1";
 
-  const buildChromeIntentUrl = () => {
-    const target = `${window.location.origin}/?install=1`;
-    const hostAndPath = `${window.location.host}/?install=1`;
-    return `intent://${hostAndPath}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(target)};end`;
-  };
-
   const getInstallHint = () => {
     const ua = navigator.userAgent || "";
     if (/iPhone|iPad|iPod/i.test(ua)) {
       return 'To install Clean TV on iPhone/iPad: tap Share (↑) in Safari, then tap "Add to Home Screen".';
     }
     if (isAndroid) {
-      return 'To install Clean TV: tap the menu (⋮) → "Install app". If opened from Clean Studio app, tap "Open in Chrome" first.';
+      return 'To install Clean TV: if you see "Open in Chrome" under ⋮ (top-right), tap it first — then tap ⋮ → "Install app".';
     }
     return 'To install Clean TV: click the Install icon in your browser address bar, or open menu (⋮) → "Install Clean TV".';
   };
@@ -1355,8 +1349,8 @@ function initPwaInstall() {
       bannerBtn.classList.remove("hidden");
     } else if (isAndroid) {
       textEl.textContent = getInstallHint();
-      bannerBtn.textContent = "Open in Chrome";
-      bannerBtn.dataset.mode = "chrome";
+      bannerBtn.textContent = "Copy Link";
+      bannerBtn.dataset.mode = "copy";
       bannerBtn.classList.remove("hidden");
     } else {
       textEl.textContent = getInstallHint();
@@ -1391,8 +1385,13 @@ function initPwaInstall() {
   });
 
   const triggerInstall = async () => {
-    if (bannerBtn.dataset.mode === "chrome" && !deferredPrompt && isAndroid) {
-      window.location.href = buildChromeIntentUrl();
+    if (bannerBtn.dataset.mode === "copy" && !deferredPrompt) {
+      try {
+        await navigator.clipboard.writeText(`${window.location.origin}/?install=1`);
+        textEl.textContent = "Link copied! Open Chrome, paste into the address bar, and tap Install.";
+      } catch {
+        textEl.textContent = "Open clean-tv.tvstandselect.workers.dev directly in Chrome to install.";
+      }
       return;
     }
     if (!deferredPrompt) {
@@ -1419,15 +1418,7 @@ function initPwaInstall() {
   dismissBtn.addEventListener("click", () => banner.classList.add("hidden"));
 
   if (requestedInstall && !isStandalone) {
-    if (deferredPrompt) {
-      showInstallBanner(true);
-    } else {
-      setTimeout(() => {
-        if (banner.classList.contains("hidden")) {
-          showInstallBanner(Boolean(deferredPrompt));
-        }
-      }, 1500);
-    }
+    showInstallBanner(Boolean(deferredPrompt));
   }
 }
 
