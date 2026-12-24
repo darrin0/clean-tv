@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; media-src 'none'; frame-src 'none'; object-src 'none'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self';"
+  />
+  <meta name="theme-color" content="#c2410c" />
+  <meta name="apple-mobile-web-app-title" content="Clean TV" />
+  <title>Install Clean TV — Clean Studio</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/install.css" />
+  <script src="/js/install-hook.js"></script>
+</head>
+<body>
+  <main class="install-shell">
+    <section class="install-card">
+      <div class="install-head">
+        <img class="brand-logo" src="/icons/logo-tv.png" alt="" aria-hidden="true" width="56" height="56" />
+        <div>
+          <h1 class="install-title">Install Clean TV</h1>
+          <div class="install-sub">Part of Clean Studio · Family TV Filter Guard</div>
+        </div>
+      </div>
+
+      <div id="statusPill" class="status-pill hidden" role="status" aria-live="polite"></div>
+
+      <div id="promptBox" class="prompt-box hidden">
+        <div class="prompt-note">Ready for 1-tap install on this browser!</div>
+        <button type="button" id="installNowBtn" class="btn btn-primary">Install Clean TV Now</button>
+      </div>
+
+      <div class="steps-box">
+        <h2 class="steps-heading">How to Install Clean TV on Android</h2>
+        <ol class="steps-list">
+          <li>
+            <strong>If you opened this from the Clean Studio app:</strong> tap the 3-dot menu
+            <span class="menu-chip">⋮</span> at the top right and select <strong>Open in Chrome</strong>.
+          </li>
+          <li>
+            <strong>In Chrome:</strong> tap the 3-dot menu <span class="menu-chip">⋮</span> at the top right
+            and select <strong>Install app</strong> (or <strong>Add to Home screen</strong>).
+          </li>
+          <li>Tap <strong>Install</strong> to add Clean TV to your home screen.</li>
+        </ol>
+
+        <div class="alt-platforms">
+          <p><strong>iPhone / iPad (Safari):</strong> Tap <strong>Share (↑)</strong> → <strong>Add to Home Screen</strong> → <strong>Add</strong>.</p>
+          <p><strong>Computer (Chrome / Edge):</strong> Click the <strong>Install icon</strong> in the address bar, or open <span class="menu-chip">⋮</span> → <strong>Install Clean TV</strong>.</p>
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <a class="btn btn-primary" href="/">Open Clean TV</a>
+        <button type="button" id="copyLinkBtn" class="btn btn-secondary">Copy Link</button>
+        <a class="btn btn-secondary" href="https://clean-suite.tvstandselect.workers.dev">Back to Clean Studio</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/install-page.js"></script>
+</body>
+</html>
