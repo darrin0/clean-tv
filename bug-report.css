@@ -212,3 +212,95 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Screenshot / Picture Upload (Bug Reports & Feature Requests) */
+.cs-bug-photo-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cs-bug-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cs-bug-photo-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cs-bug-upload-btn {
+  appearance: none;
+  border: 1.5px dashed #94a3b8;
+  background: #f8fafc;
+  color: #0f172a;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cs-bug-upload-btn:hover {
+  border-color: #0f172a;
+  background: #f1f5f9;
+}
+
+.cs-bug-upload-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.cs-bug-photo-hint {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.cs-bug-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+}
+
+.cs-bug-preview-canvas {
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.cs-bug-preview-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-bug-remove-photo {
+  appearance: none;
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}

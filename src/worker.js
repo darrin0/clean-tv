@@ -1401,7 +1401,7 @@ export default {
         }
         // Removable Audio Auto-Sync route
         if (pathname === "/api/bug-report" && request.method === "POST") {
-          const body = await readBoundedJson(request, 16384);
+          const body = await readBoundedJson(request, 655360);
           const result = await submitStudioBugReport(request, env, body, "tv");
           return jsonResponse(result, result.ok ? 201 : result.status || 400, request);
         }

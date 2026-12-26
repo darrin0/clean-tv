@@ -14,6 +14,7 @@
     ai: "Clean AI",
     music: "Clean Music",
     browser: "Clean Browser",
+    code: "Clean Code",
     tv: "Clean TV",
   };
   const APP_LABEL = APP_LABELS[APP_ID] || "Clean Studio";
@@ -111,11 +112,113 @@
   let summaryEl = null;
   let stepsLabelText = null;
   let stepsEl = null;
+  let photoInputEl = null;
+  let photoPickBtnEl = null;
+  let photoPreviewBoxEl = null;
+  let photoCanvasEl = null;
+  let photoMetaEl = null;
+  let attachedScreenshot = "";
   let diagWrapEl = null;
   let diagCheckEl = null;
   let diagCountSpan = null;
   let msgEl = null;
   let submitBtnEl = null;
+
+  function clearAttachedPhoto() {
+    attachedScreenshot = "";
+    if (photoInputEl) photoInputEl.value = "";
+    if (photoPreviewBoxEl) photoPreviewBoxEl.classList.add("cs-bug-hidden");
+    if (photoMetaEl) photoMetaEl.textContent = "";
+    if (photoPickBtnEl) photoPickBtnEl.textContent = "Attach Screenshot / Photo";
+    if (photoCanvasEl) {
+      const ctx = photoCanvasEl.getContext("2d");
+      if (ctx) ctx.clearRect(0, 0, photoCanvasEl.width, photoCanvasEl.height);
+    }
+  }
+
+  async function compressAndAttachImage(file) {
+    if (!file || !String(file.type || "").startsWith("image/")) {
+      setMsg("Please choose an image file (PNG, JPG, or WebP).", true);
+      return;
+    }
+    if (typeof createImageBitmap !== "function") {
+      setMsg("Image upload isn't supported in this browser.", true);
+      return;
+    }
+    setMsg("", false);
+    if (photoPickBtnEl) {
+      photoPickBtnEl.disabled = true;
+      photoPickBtnEl.textContent = "Processing image...";
+    }
+    let bmp = null;
+    try {
+      bmp = await createImageBitmap(file);
+      const srcW = bmp.width || 1;
+      const srcH = bmp.height || 1;
+
+      const encodeAt = (maxDim, quality) => {
+        const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+        const outW = Math.max(1, Math.round(srcW * scale));
+        const outH = Math.max(1, Math.round(srcH * scale));
+        const c = document.createElement("canvas");
+        c.width = outW;
+        c.height = outH;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(bmp, 0, 0, outW, outH);
+        return { dataUrl: c.toDataURL("image/jpeg", quality), width: outW, height: outH };
+      };
+
+      const attempts = [
+        [1080, 0.78],
+        [1080, 0.64],
+        [860, 0.58],
+        [680, 0.5],
+      ];
+      let chosen = null;
+      for (const [maxDim, q] of attempts) {
+        const res = encodeAt(maxDim, q);
+        chosen = res;
+        if (res.dataUrl.length <= 420000) break;
+      }
+
+      if (!chosen || chosen.dataUrl.length > 500000) {
+        throw new Error("Image is still too large after compression. Try cropping it smaller.");
+      }
+
+      attachedScreenshot = chosen.dataUrl;
+
+      // Render crisp CSP-safe thumbnail onto <canvas> (zero <img> tags needed)
+      if (photoCanvasEl) {
+        const thumbMax = 64;
+        const tScale = Math.min(thumbMax / srcW, thumbMax / srcH, 1);
+        photoCanvasEl.width = Math.max(24, Math.round(srcW * tScale));
+        photoCanvasEl.height = Math.max(24, Math.round(srcH * tScale));
+        const tCtx = photoCanvasEl.getContext("2d");
+        if (tCtx) {
+          tCtx.clearRect(0, 0, photoCanvasEl.width, photoCanvasEl.height);
+          tCtx.drawImage(bmp, 0, 0, photoCanvasEl.width, photoCanvasEl.height);
+        }
+      }
+
+      const kb = Math.max(1, Math.round((chosen.dataUrl.length * 3) / 4 / 1024));
+      const cleanName = String(file.name || "screenshot.jpg").slice(0, 36);
+      if (photoMetaEl) {
+        photoMetaEl.textContent = `${cleanName} · ${chosen.width}×${chosen.height} · ${kb} KB`;
+      }
+      if (photoPreviewBoxEl) photoPreviewBoxEl.classList.remove("cs-bug-hidden");
+      if (photoPickBtnEl) photoPickBtnEl.textContent = "Change Screenshot / Photo";
+    } catch (err) {
+      clearAttachedPhoto();
+      setMsg((err && err.message) || "Could not read that image. Try a PNG or JPG photo.", true);
+    } finally {
+      if (bmp && typeof bmp.close === "function") {
+        try { bmp.close(); } catch {}
+      }
+      if (photoPickBtnEl) photoPickBtnEl.disabled = false;
+    }
+  }
 
   function setMsg(text, isErr) {
     if (!msgEl) return;
@@ -265,6 +368,60 @@
     stepsEl.maxLength = 1500;
     stepsLbl.append(stepsLabelText, stepsEl);
 
+    // Screenshot / Picture Upload (available in BOTH Bug Report and Feature Request modes)
+    const photoWrap = document.createElement("div");
+    photoWrap.className = "cs-bug-photo-wrap";
+
+    const photoTitle = document.createElement("div");
+    photoTitle.className = "cs-bug-label";
+    photoTitle.textContent = "Screenshot / Picture (Optional)";
+
+    photoInputEl = document.createElement("input");
+    photoInputEl.type = "file";
+    photoInputEl.accept = "image/*";
+    photoInputEl.className = "cs-bug-file-input";
+    photoInputEl.addEventListener("change", () => {
+      const f = photoInputEl.files && photoInputEl.files[0];
+      if (f) compressAndAttachImage(f);
+    });
+
+    const photoBtnRow = document.createElement("div");
+    photoBtnRow.className = "cs-bug-photo-row";
+
+    photoPickBtnEl = document.createElement("button");
+    photoPickBtnEl.type = "button";
+    photoPickBtnEl.className = "cs-bug-upload-btn";
+    photoPickBtnEl.textContent = "Attach Screenshot / Photo";
+    photoPickBtnEl.addEventListener("click", () => {
+      if (photoInputEl) photoInputEl.click();
+    });
+
+    const photoHint = document.createElement("span");
+    photoHint.className = "cs-bug-photo-hint";
+    photoHint.textContent = "Auto-compressed · or paste an image";
+
+    photoBtnRow.append(photoPickBtnEl, photoHint);
+
+    photoPreviewBoxEl = document.createElement("div");
+    photoPreviewBoxEl.className = "cs-bug-preview-box cs-bug-hidden";
+
+    photoCanvasEl = document.createElement("canvas");
+    photoCanvasEl.className = "cs-bug-preview-canvas";
+    photoCanvasEl.width = 48;
+    photoCanvasEl.height = 48;
+
+    photoMetaEl = document.createElement("div");
+    photoMetaEl.className = "cs-bug-preview-meta";
+
+    const removePhotoBtn = document.createElement("button");
+    removePhotoBtn.type = "button";
+    removePhotoBtn.className = "cs-bug-remove-photo";
+    removePhotoBtn.textContent = "Remove";
+    removePhotoBtn.addEventListener("click", clearAttachedPhoto);
+
+    photoPreviewBoxEl.append(photoCanvasEl, photoMetaEl, removePhotoBtn);
+    photoWrap.append(photoTitle, photoInputEl, photoBtnRow, photoPreviewBoxEl);
+
     // Diagnostics checkbox (shown in Bug mode)
     diagWrapEl = document.createElement("label");
     diagWrapEl.className = "cs-bug-check-row";
@@ -293,7 +450,7 @@
     submitBtnEl.textContent = "Send Bug Report";
 
     actions.append(cancelBtn, submitBtnEl);
-    form.append(catWrapEl, sumLbl, stepsLbl, diagWrapEl, msgEl, actions);
+    form.append(catWrapEl, sumLbl, stepsLbl, photoWrap, diagWrapEl, msgEl, actions);
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -323,6 +480,7 @@
         viewport: `${window.innerWidth}x${window.innerHeight}`,
         online: navigator.onLine !== false,
         diagnostics: !isFeature && diagCheckEl.checked ? diagnostics.slice(-MAX_DIAGS) : [],
+        screenshot: attachedScreenshot || "",
       };
 
       try {
@@ -337,6 +495,7 @@
         }
         summaryEl.value = "";
         stepsEl.value = "";
+        clearAttachedPhoto();
         setMsg(
           isFeature
             ? `Thank you! Feature request #${data.shortId || "ok"} saved for Clean Studio.`
@@ -359,6 +518,21 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && backdropEl && !backdropEl.classList.contains("cs-bug-hidden")) {
         closeModal();
+      }
+    });
+    document.addEventListener("paste", (e) => {
+      if (!backdropEl || backdropEl.classList.contains("cs-bug-hidden")) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith("image/")) {
+          const f = items[i].getAsFile();
+          if (f) {
+            e.preventDefault();
+            compressAndAttachImage(f);
+            break;
+          }
+        }
       }
     });
 

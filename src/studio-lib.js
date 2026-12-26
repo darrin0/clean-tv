@@ -831,6 +831,18 @@ export async function submitStudioBugReport(request, env, body, defaultApp = "st
     }))
     .filter((d) => d.msg);
 
+  const rawScreenshot = typeof input.screenshot === "string" ? input.screenshot.trim() : "";
+  let screenshotData = "";
+  if (rawScreenshot) {
+    if (rawScreenshot.length > 520000) {
+      return { ok: false, status: 400, error: "Screenshot is too large (max ~375 KB after compression)." };
+    }
+    if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(rawScreenshot)) {
+      return { ok: false, status: 400, error: "Screenshot must be a JPEG, PNG, or WebP image." };
+    }
+    screenshotData = rawScreenshot;
+  }
+
   const id = crypto.randomUUID();
   const nowIso = new Date().toISOString();
   const appVersion = String(input.appVersion || "").trim().slice(0, 40);
@@ -847,8 +859,8 @@ export async function submitStudioBugReport(request, env, body, defaultApp = "st
       `INSERT INTO bug_reports (
         id, app, status, category, summary, steps, expected,
         app_version, page_path, display_mode, user_agent, viewport, online,
-        diagnostics_json, reporter_role, family_id, ip_hash, resolution_note, created_at, updated_at
-      ) VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`
+        diagnostics_json, screenshot_data, reporter_role, family_id, ip_hash, resolution_note, created_at, updated_at
+      ) VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`
     )
     .bind(
       id,
@@ -864,6 +876,7 @@ export async function submitStudioBugReport(request, env, body, defaultApp = "st
       viewport,
       online,
       JSON.stringify(safeDiags).slice(0, 6000),
+      screenshotData,
       reporterRole,
       familyId,
       ipHash,
@@ -876,6 +889,7 @@ export async function submitStudioBugReport(request, env, body, defaultApp = "st
     ok: true,
     reportId: id,
     shortId: id.slice(0, 8),
+    hasScreenshot: Boolean(screenshotData),
     createdAt: nowIso,
   };
 }
