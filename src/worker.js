@@ -54,7 +54,9 @@ const STRICT_CSP = [
 
 const ALLOWED_PWA_ICONS = new Set([
   "/icons/icon-192.png",
+  "/icons/icon-192-maskable.png",
   "/icons/icon-512.png",
+  "/icons/icon-512-maskable.png",
   "/icons/logo-tv.png",
   "/icons/logo-suite.png",
 ]);

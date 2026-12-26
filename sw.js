@@ -1,4 +1,4 @@
-const CACHE_NAME = "clean-tv-v14";
+const CACHE_NAME = "clean-tv-v15";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -13,13 +13,17 @@ const SHELL_ASSETS = [
   "/js/audio-sync.js",
   "/manifest.json",
   "/icons/icon-192.png",
+  "/icons/icon-192-maskable.png",
   "/icons/icon-512.png",
+  "/icons/icon-512-maskable.png",
   "/icons/logo-tv.png",
   "/icons/logo-suite.png",
 ];
 const ALLOWED_ICONS = new Set([
   "/icons/icon-192.png",
+  "/icons/icon-192-maskable.png",
   "/icons/icon-512.png",
+  "/icons/icon-512-maskable.png",
   "/icons/logo-tv.png",
   "/icons/logo-suite.png",
 ]);
