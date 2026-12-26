@@ -62,7 +62,7 @@ const BLOCKED_MEDIA_EXTENSIONS = /\.(?:png|jpe?g|gif|webp|svg|ico|bmp|avif|tiff?
 
 const ALLOWED_ORIGINS = new Set([
   "https://clean-tv.tvstandselect.workers.dev",
-  "https://clean-suite.tvstandselect.workers.dev",
+  "https://clean-studio.tvstandselect.workers.dev",
 ]);
 
 function isAllowedOrigin(origin) {
