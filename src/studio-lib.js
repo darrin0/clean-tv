@@ -806,7 +806,7 @@ export async function submitStudioBugReport(request, env, body, defaultApp = "st
     return { ok: false, status: 400, error: "Please write a brief summary of the issue (at least 5 characters)." };
   }
 
-  // Rate limit: max 5 reports per hour per hashed client IP
+  // Rate limit: max 25 reports per hour per hashed client IP
   const rawIp =
     request?.headers?.get("CF-Connecting-IP") ||
     request?.headers?.get("X-Forwarded-For") ||
@@ -817,7 +817,7 @@ export async function submitStudioBugReport(request, env, body, defaultApp = "st
     .prepare("SELECT COUNT(*) AS cnt FROM bug_reports WHERE ip_hash = ? AND created_at >= ?")
     .bind(ipHash, oneHourAgoIso)
     .first();
-  if (Number(recentRow?.cnt || 0) >= 5) {
+  if (Number(recentRow?.cnt || 0) >= 25) {
     return { ok: false, status: 429, error: "Too many reports submitted recently. Please try again in an hour." };
   }
 
